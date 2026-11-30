@@ -52,6 +52,7 @@ class ConversionFeaturizer(BaseFeaturizer):
     """
 
     def __init__(self, target_col_id, overwrite_data):
+        self._configured_target_col_id = target_col_id
         self._target_col_id = target_col_id
         self._overwrite_data = overwrite_data
 
@@ -76,7 +77,7 @@ class ConversionFeaturizer(BaseFeaturizer):
         """
         # now the col_id is known, we check if we need to update target_col_id
         # for multiindexes it is the last index that is updated
-        target = self._target_col_id
+        target = getattr(self, "_configured_target_col_id", self._target_col_id)
         if isinstance(target, str) and target[0] == "_":
             if "multiindex" in kwargs and kwargs["multiindex"]:
                 self._target_col_id = f"{col_id[-1]}_{target[1:]}"
