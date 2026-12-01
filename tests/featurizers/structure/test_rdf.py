@@ -1,7 +1,9 @@
 import unittest
+from math import pi
 
 import numpy as np
 import pandas as pd
+from pymatgen.core import Lattice, Structure
 
 from matminer.featurizers.structure.rdf import (
     ElectronicRadialDistributionFunction,
@@ -60,6 +62,34 @@ class StructureRDFTest(StructureFeaturesTest):
         self.assertAlmostEqual(cscl_rdf[int(round(3.5 / 0.5))], 6.741265585)
         self.assertAlmostEqual(cscl_rdf[int(round(4.0 / 0.5))], 3.937582548)
         self.assertAlmostEqual(cscl_rdf[int(round(7.0 / 0.5))], 1.805505363)
+
+    def test_rdf_dataframe_bin_count(self):
+        cases = [
+            (1.1, 0.1, 11, "rdf [1.00000 - 1.10000]A"),
+            (0.56, 0.08, 7, "rdf [0.48000 - 0.56000]A"),
+        ]
+        for cutoff, bin_size, n_bins, last_label in cases:
+            with self.subTest(cutoff=cutoff, bin_size=bin_size):
+                structure = Structure(Lattice.cubic(cutoff), ["Cu"], [[0, 0, 0]])
+                rdf = RadialDistributionFunction(cutoff=cutoff, bin_size=bin_size)
+                rdf.set_n_jobs(1)
+                df = pd.DataFrame({"structure": [structure]})
+                result = rdf.featurize_dataframe(df, "structure", pbar=False)
+
+                self.assertEqual(result.shape, (1, n_bins + 1))
+                self.assertEqual(result.columns[-1], last_label)
+                self.assertGreater(result[last_label].iloc[0], 0)
+
+    def test_rdf_partial_last_shell(self):
+        structure = Structure(Lattice.cubic(1.23), ["Cu"], [[0, 0, 0]])
+        rdf = RadialDistributionFunction(cutoff=1.25, bin_size=0.2)
+        shell_volume = 4 * pi / 3 * (1.25**3 - 1.2**3)
+
+        # The six nearest periodic images all fall in the last shell.
+        values = rdf.featurize(structure)
+        self.assertEqual(rdf.feature_labels()[-1], "rdf [1.20000 - 1.25000]A")
+        np.testing.assert_allclose(values[:-1], 0)
+        self.assertAlmostEqual(values[-1], 6 * structure.volume / shell_volume)
 
     def test_prdf(self):
         # Test a few peaks in diamond
