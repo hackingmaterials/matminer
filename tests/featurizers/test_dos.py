@@ -72,6 +72,19 @@ class DOSFeaturesTest(PymatgenTest):
         self.assertEqual(dos_feats["vbm_character_1"][0], "p")
         self.assertAlmostEqual(dos_feats["vbm_hybridization"][0], 0.7765, 3)
 
+    def test_missing_dos_contributors(self):
+        dos = self.df["dos"][0]
+        available = sum(len(dos.get_site_spd_dos(site)) for site in dos.structure)
+        featurizer = DOSFeaturizer(contributors=available + 1)
+        values = featurizer.featurize(dos)
+        labels = featurizer.feature_labels()
+        self.assertEqual(len(labels), len(values))
+        features = dict(zip(labels, values))
+        for edge in ["cbm", "vbm"]:
+            self.assertEqual(features[f"{edge}_specie_{available}"], "Si")
+            for field in ["character", "specie", "location", "score"]:
+                self.assertTrue(np.isnan(features[f"{edge}_{field}_{available + 1}"]))
+
     def test_DopingFermi(self):
         dopings = [-1e18, -1e20, 1e18, 1e20]
         df = DopingFermi(dopings=dopings, eref="midgap", return_eref=True).featurize_dataframe(self.df, col_id=["dos"])
