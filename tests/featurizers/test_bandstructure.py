@@ -51,6 +51,17 @@ class BandstructureFeaturesTest(PymatgenTest):
         self.assertAlmostEqual(df_bpe["cbm_absolute"][0], 6.224, 3)
         self.assertAlmostEqual(df_bpe["vbm_absolute"][0], 5.614, 3)
 
+    def test_zero_target_gap(self):
+        bs = self.df["bs_uniform"][0]
+        weights = [1.0] * len(bs.kpoints)
+        bpe = BranchPointEnergy()
+        energy, vbm, cbm = bpe.featurize(bs, weights=weights)
+        closed_energy, closed_vbm, closed_cbm = bpe.featurize(bs, target_gap=0.0, weights=weights)
+        self.assertGreater(cbm, vbm)
+        self.assertAlmostEqual(closed_vbm, (vbm + cbm) / 2)
+        self.assertAlmostEqual(closed_cbm, closed_vbm)
+        self.assertAlmostEqual(closed_energy, energy)
+
     def test_BandFeaturizer(self):
         # silicon:
         bs_featurizer = BandFeaturizer(kpoints=self.si_kpts, nbands=5)

@@ -70,7 +70,7 @@ class BranchPointEnergy(BaseFeaturizer):
         vbm = bs.get_vbm()["energy"]
         cbm = bs.get_cbm()["energy"]
         shift = 0.0
-        if target_gap:
+        if target_gap is not None:
             # for now, equal shift to VBM / CBM
             shift = (target_gap - (cbm - vbm)) / 2.0
         total_sum_energies = 0
