@@ -542,6 +542,22 @@ class TestBaseClass(PymatgenTest):
         np.testing.assert_array_equal(df3[mpckey].tolist(), [True, False, True])
         self.assertNotIn(mpckey, data.columns.tolist())
 
+    def test_precheck_preserves_index(self):
+        featurizer = SingleFeaturizerWithPrecheck()
+        column = "SingleFeaturizerWithPrecheck precheck pass"
+        for index in (
+            pd.Index([2, 0, 4], name="sample"),
+            pd.Index(["a", "a", "b"], name="sample"),
+        ):
+            with self.subTest(index=index):
+                data = pd.DataFrame({"x": [1, 2, 3]}, index=index)
+                expected = data.assign(**{column: [False, True, False]})
+
+                result = featurizer.precheck_dataframe(data, "x", return_frac=False)
+
+                pd.testing.assert_frame_equal(result, expected)
+                self.assertNotIn(column, data.columns)
+
 
 if __name__ == "__main__":
     unittest.main()
