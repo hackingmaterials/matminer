@@ -66,6 +66,29 @@ class TestConversions(PymatgenTest):
 
         self.assertEqual(df["composition_red"].tolist(), [Composition("Fe"), Composition("MnO2")])
 
+    def test_reuse_dynamic_target(self):
+        df = DataFrame({"first": ["Fe"], "second": ["Cu"]})
+        stc = StrToComposition(target_col_id="_composition")
+        stc.set_n_jobs(1)
+
+        df = stc.featurize_dataframe(df, "first", pbar=False)
+        df = stc.featurize_dataframe(df, "second", pbar=False)
+
+        self.assertEqual(df["first_composition"].tolist(), [Composition("Fe")])
+        self.assertEqual(df["second_composition"].tolist(), [Composition("Cu")])
+        self.assertEqual(stc.feature_labels(), ["second_composition"])
+
+    def test_reuse_in_place_target(self):
+        df = DataFrame({"first": ["Fe"], "second": ["Cu"]})
+        stc = StrToComposition(target_col_id=None, overwrite_data=True)
+        stc.set_n_jobs(1)
+
+        df = stc.featurize_dataframe(df, "first", pbar=False)
+        df = stc.featurize_dataframe(df, "second", pbar=False)
+
+        self.assertEqual(df["first"].tolist(), [Composition("Fe")])
+        self.assertEqual(df["second"].tolist(), [Composition("Cu")])
+
     def test_structure_to_composition(self):
         coords = [[0, 0, 0], [0.75, 0.5, 0.75]]
         lattice = Lattice(
