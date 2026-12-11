@@ -76,6 +76,14 @@ class ChemicalSiteTests(SiteFeaturizerTest):
         self.assertAlmostEqual(vnn_csros[0][0], 0.071428571428571286)
         self.assertAlmostEqual(vnn_csros[0][1], -0.071428571428571286)
 
+    def test_chemical_sro_for_unseen_structure(self):
+        featurizer = ChemicalSRO.from_preset("MinimumDistanceNN")
+        featurizer.fit([[self.cscl, 0]])
+        supercell = self.cscl * [2, 1, 1]
+
+        np.testing.assert_allclose(featurizer.featurize(supercell, 0), [0.5, -0.5])
+        np.testing.assert_allclose(featurizer.featurize(self.sc, 0), [0.0, 0.0])
+
     def test_ewald_site(self):
         ewald = EwaldSiteEnergy(accuracy=4)
 
