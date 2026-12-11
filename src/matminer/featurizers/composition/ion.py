@@ -181,8 +181,8 @@ class IonProperty(BaseFeaturizer):
 
             # Determine if neutral compound is possible
             if has_oxidation_states(comp):
-                charges, fractions = zip(*((s.oxi_state, f) for s, f in comp.items()))
-                cpd_possible = np.isclose(np.dot(charges, fractions), 0)
+                charges, species_fractions = zip(*((s.oxi_state, f) for s, f in comp.items()))
+                cpd_possible = np.isclose(np.dot(charges, species_fractions), 0)
             else:
                 oxidation_states = [self.data_source.get_oxidation_states(e) for e in elements]
                 if self.fast:
