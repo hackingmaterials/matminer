@@ -1,5 +1,6 @@
 import os
 import unittest
+from unittest import mock
 
 try:
     import pkg_resources  # type: ignore[import] # noqa: F401
@@ -11,6 +12,27 @@ from matminer.data_retrieval.retrieve_Citrine import CitrineDataRetrieval
 from .conftest import on_ci
 
 citrine_key = os.environ.get("CITRINATION_API_KEY", None)
+
+
+class CitrineGetDataframeOfflineTest(unittest.TestCase):
+    """get_dataframe on canned hits, no API access needed (DataFrame.append is gone in pandas 2)."""
+
+    def test_get_dataframe_builds_rows_without_df_append(self):
+        hits = [
+            {
+                "system": {
+                    "uid": f"u{i}",
+                    "chemicalFormula": "W",
+                    "properties": [{"name": "Band gap", "scalars": [{"value": str(i)}]}],
+                }
+            }
+            for i in range(3)
+        ]
+        cdr = CitrineDataRetrieval(api_key="dummy")
+        with mock.patch.object(CitrineDataRetrieval, "get_data", return_value=hits):
+            df = cdr.get_dataframe(criteria={}, properties=["Band gap"], print_properties_options=False)
+        self.assertEqual(df.shape[0], 3)
+        self.assertIn("Band gap", df.columns)
 
 
 @unittest.skipIf(on_ci.upper() == "TRUE", "Bad Citrination-GHActions pipeline")
