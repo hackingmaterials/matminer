@@ -155,8 +155,8 @@ class DOSFeaturizer(BaseFeaturizer):
 
             i = 0
             while i < self.contributors:
-                sd = orbscores[i]
                 if i < len(orbscores):
+                    sd = orbscores[i]
                     for p in ["character", "specie"]:
                         feat[f"{ex}_{p}_{i + 1}"] = sd[p]
                     feat[f"{ex}_location_{i + 1}"] = "{};{};{}".format(
