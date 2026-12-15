@@ -139,8 +139,10 @@ class ChemicalSRO(BaseFeaturizer):
         check_is_fitted(self, ["el_amt_dict_", "el_list_"])
 
         csro = [0.0] * len(self.el_list_)
-        if str(struct) in self.el_amt_dict_.keys():
-            el_amt = self.el_amt_dict_[str(struct)]
+        el_amt = self.el_amt_dict_.get(str(struct))
+        if el_amt is None:
+            el_amt = struct.composition.fractional_composition.get_el_amt_dict()
+        if not el_amt.keys().isdisjoint(self.el_list_):
             nn_el_amt = dict.fromkeys(el_amt, 0)
             nn_list = self.nn.get_nn(struct, idx)
             for nn in nn_list:
