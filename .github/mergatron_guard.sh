@@ -109,7 +109,7 @@ has_ci() {
   for f in "$here"/workflows/*.yml "$here"/workflows/*.yaml; do
     [[ -e "$f" ]] || continue
     case "${f##*/}" in
-      mergatron.yml | mergatron_autofix.yml | upgrade-dependencies.yml) ;;
+      mergatron.yml | mergatron_autofix.yml | mergatron_scan.yml | upgrade-dependencies.yml) ;;
       *) return 0 ;;
     esac
   done

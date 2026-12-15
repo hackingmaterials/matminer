@@ -190,6 +190,10 @@ jobs:
           # The on_pr job starts this workflow as github-actions[bot], and
           # CI on the bot's own fix PRs is started by claude[bot].
           allowed_bots: "github-actions[bot],claude[bot]"
+          # The action skips PRs from forks unless this is true. This job is
+          # safe for them: it checks out only the default branch, and Claude
+          # reads the PR's diff through gh, never running its code.
+          allow_fork_prs: "true"
           additional_permissions: |
             actions: read
           prompt: |
