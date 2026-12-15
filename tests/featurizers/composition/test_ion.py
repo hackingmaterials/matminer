@@ -73,6 +73,21 @@ class IonFeaturesTest(CompositionFeaturesTest):
         self.assertAlmostEqual(df_ionic["max ionic char"][0], 0.027342, 6)
         self.assertAlmostEqual(df_ionic["avg ionic char"][0], 0.006562, 6)
 
+    def test_ionic_mixed_valence(self):
+        # Fe3O4 with Fe2+ and Fe3+ must give the same ionic character as Fe3O4,
+        # where the element fractions are Fe 3/7 and O 4/7
+        featurizer = IonProperty(impute_nan=False)
+        plain = featurizer.featurize(Composition("Fe3O4"))
+        for species in (
+            {Specie("Fe", 2): 1, Specie("Fe", 3): 2, Specie("O", -2): 4},
+            {Specie("Fe", 2): 1, Specie("O", -2): 4, Specie("Fe", 3): 2},
+        ):
+            decorated = featurizer.featurize(Composition(species))
+            self.assertEqual(decorated[0], 1.0)
+            self.assertAlmostEqual(decorated[1], plain[1])
+            self.assertAlmostEqual(decorated[2], plain[2])
+            self.assertAlmostEqual(decorated[2], 3 / 7 * 4 / 7 * plain[1])
+
     def test_cation_properties(self):
         featurizer = CationProperty.from_preset("deml", impute_nan=False)
         features = dict(
