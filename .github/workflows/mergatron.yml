@@ -1,0 +1,238 @@
+name: mergatron
+
+on:
+  # How often the bot sweeps open PRs, in UTC. Some choices:
+  #   "0 16 * * 1-5"  weekdays, 9am Pacific (default)
+  #   "0 16 * * *"    every day
+  #   "0 16 * * 1"    Mondays
+  #   "0 */6 * * *"   every 6 hours
+  # The sweep runs only if annoyance in mergatron.conf has cron; setup.sh
+  # deletes the schedule block when it doesn't.
+  # How many PRs each sweep may act on is max_prs_per_run in mergatron.conf.
+  schedule:
+    - cron: "0 16 * * 1"
+  workflow_dispatch: # run manually from the Actions tab
+    inputs:
+      pr:
+        description: Review only this PR (its number). Leave empty to sweep.
+        required: false
+  # A maintainer tags @claude on an issue or PR. A comment that is only
+  # "@claude sweep" (or "@claude cron") runs the scheduled sweep now.
+  issue_comment:
+    types: [created]
+  # CI finished on one of the bot's
+  # own fix PRs: once all of it passes, review that PR now. setup.sh lists
+  # the repo's CI workflows here, by name, or deletes this block when
+  # autofix_retries is 0.
+  workflow_run:
+    workflows: ["Testing"]
+    types: [completed]
+    branches: ["autofix/issue-*"]
+
+jobs:
+
+  triage:
+    # Only comments from people (not bots) that mention @claude, except the
+    # "@claude fix" command, which mergatron_autofix.yml handles with the same test.
+    # CI runs count only on branches in this repository, not on forks.
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      ) || (
+        github.event_name == 'issue_comment' &&
+        github.event.comment.user.type != 'Bot' &&
+        contains(github.event.comment.body, '@claude') &&
+        !(
+          contains(github.event.comment.body, '@claude fix ') ||
+          contains(github.event.comment.body, '@claude fix:') ||
+          contains(github.event.comment.body, fromJSON('"@claude fix\n"')) ||
+          contains(github.event.comment.body, fromJSON('"@claude fix\r"')) ||
+          endsWith(github.event.comment.body, '@claude fix')
+        )
+      )
+    # One run at a time per issue or PR (or for the sweep, however started).
+    concurrency:
+      group: >-
+        mergatron-${{
+          github.event_name == 'workflow_run' && github.event.workflow_run.head_branch ||
+          (startsWith(github.event.comment.body, '@claude sweep') ||
+           startsWith(github.event.comment.body, '@claude cron'))
+          && 'scheduled' || github.event.issue.number || inputs.pr || 'scheduled' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      checks: read
+      id-token: write
+
+    steps:
+      # Checks out the default branch only. PR code is never executed; Claude
+      # reads diffs via gh. Full history lets it check data provenance.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Reads the settings. A mention runs only if it comes from a maintainer
+      # (write access) and mentions are on; otherwise this run does nothing.
+      # "@claude sweep" or "@claude cron" alone turns the mention into a sweep.
+      # A CI run on the bot's own PR runs only once every check on the PR has
+      # passed, the PR is still at the commit CI tested, and retries are on.
+      - name: Decide whether to run
+        id: settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+          BODY: ${{ github.event.comment.body }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_INPUT: ${{ inputs.pr }}
+        run: |
+          source .github/mergatron_lib.sh
+          load_conf .github/mergatron.conf
+          [[ "$max_prs_per_run" =~ ^[1-9][0-9]*$ ]] || fail "bad max_prs_per_run '$max_prs_per_run'"
+          [[ "$mentions" =~ ^(on|off)$ ]] || fail "bad mentions '$mentions'"
+          [[ "$max_comment_words" =~ ^[1-9][0-9]*$ ]] || fail "bad max_comment_words '$max_comment_words'"
+          echo "max_prs=$max_prs_per_run" >>"$GITHUB_OUTPUT"
+          revisit=off
+          ! annoys revisit || revisit=on
+          echo "revisit=$revisit" >>"$GITHUB_OUTPUT"
+          run=true
+          trigger="${{ github.event_name }}"
+          if [[ "$trigger" == schedule ]] && ! annoys cron; then
+            echo "annoyance in mergatron.conf has no 'cron'; not sweeping."
+            run=false
+          fi
+          if [[ "$trigger" == issue_comment ]]; then
+            shopt -s nocasematch
+            [[ "$BODY" =~ ^[[:space:]]*@claude[[:space:]]+(sweep|cron)[[:space:]]*$ ]] && trigger=sweep
+            shopt -u nocasematch
+            perm=$(gh api "repos/${{ github.repository }}/collaborators/$COMMENTER/permission" --jq .permission || echo none)
+            echo "$COMMENTER has '$perm' access"
+            if [[ "$perm" != admin && "$perm" != write ]]; then
+              echo "Not a maintainer; ignoring the mention."
+              run=false
+            elif [[ "$mentions" == off ]]; then
+              echo "Mentions are off in mergatron.conf; ignoring."
+              run=false
+            fi
+          fi
+          if [[ "$trigger" == workflow_run ]]; then
+            trigger=ci_passed
+            pr=$(gh pr list -R "$REPO" --head "$HEAD_BRANCH" --state open \
+              --json number,headRefOid,isCrossRepository,statusCheckRollup \
+              --jq '[.[] | select(.isCrossRepository | not)][0] // empty')
+            if [[ ! "$autofix_retries" =~ ^[1-9][0-9]*$ ]]; then
+              echo "autofix_retries is '$autofix_retries'; the sweep handles this PR."
+              run=false
+            elif [[ ! "$HEAD_BRANCH" =~ ^autofix/issue-[0-9]+$ || -z "$pr" ]]; then
+              echo "No open bot PR from $HEAD_BRANCH; nothing to do."
+              run=false
+            elif [[ $(jq -r .headRefOid <<<"$pr") != "$HEAD_SHA" ]]; then
+              echo "The PR moved on since this CI run; nothing to do."
+              run=false
+            elif [[ $(ci_state <<<"$pr") != passed ]]; then
+              echo "CI on the PR is $(ci_state <<<"$pr"), not passed; nothing to do yet."
+              run=false
+            else
+              echo "pr=$(jq -r .number <<<"$pr")" >>"$GITHUB_OUTPUT"
+            fi
+          fi
+          # A run for one PR: the on_pr job started it when the PR opened or
+          # got new commits, or a maintainer did by hand. Only for an open PR
+          # that is not a draft.
+          if [[ "$trigger" == workflow_dispatch && -n "$PR_INPUT" ]]; then
+            [[ "$PR_INPUT" =~ ^[0-9]+$ ]] || fail "'$PR_INPUT' is not a PR number"
+            trigger=one_pr
+            state=$(gh pr view "$PR_INPUT" -R "$REPO" --json state,isDraft --jq '"\(.state) \(.isDraft)"' || echo missing)
+            if [[ "$state" != "OPEN false" ]]; then
+              echo "#$PR_INPUT is not an open PR out of draft ($state); nothing to do."
+              run=false
+            else
+              echo "pr=$PR_INPUT" >>"$GITHUB_OUTPUT"
+            fi
+          fi
+          echo "trigger=$trigger" >>"$GITHUB_OUTPUT"
+          echo "run=$run" >>"$GITHUB_OUTPUT"
+
+      # Reacts 👀 to the maintainer's comment, to show the bot is on it.
+      - name: Acknowledge the comment
+        if: steps.settings.outputs.run == 'true' && github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=eyes >/dev/null || echo "Couldn't add the reaction; carrying on."
+
+      # Creates the labels the bot and guard use, if the repo lacks them.
+      - name: Create missing labels
+        if: steps.settings.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          existing=$(gh label list -R "$REPO" --limit 500 --json name --jq '.[].name')
+          for label in "review requested" "not ready to merge" "do not merge"; do
+            grep -qixF "$label" <<<"$existing" || gh label create "$label" -R "$REPO"
+          done
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.settings.outputs.run == 'true'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The action refuses runs started by a bot unless it is listed here.
+          # The on_pr job starts this workflow as github-actions[bot], and
+          # CI on the bot's own fix PRs is started by claude[bot].
+          allowed_bots: "github-actions[bot],claude[bot]"
+          additional_permissions: |
+            actions: read
+          prompt: |
+            You are the triage bot for ${{ github.repository }}.
+
+            1. Read .github/mergatron_rules.md. It is the only source of rules.
+               Its mode is `mode` in .github/mergatron.conf, which also says what the merge guard allows.
+            2. This run was triggered by: ${{ steps.settings.outputs.trigger }}
+               - If `issue_comment`: maintainer @${{ github.event.comment.user.login }} tagged you in
+                 ${{ github.event.comment.html_url }} on #${{ github.event.issue.number }}
+                 (a ${{ github.event.issue.pull_request && 'PR' || 'issue' }}). Handle only that, as
+                 "When a maintainer tags you" in the rules says.
+               - If `one_pr`: review only #${{ steps.settings.outputs.pr }}. It just opened, left draft,
+                 or got new commits, or a maintainer started this run for it. Handle only that
+                 PR, as "When a PR opens or changes" in the rules says. Don't reply to anyone.
+               - If `ci_passed`: CI just passed on #${{ steps.settings.outputs.pr }}, the autofix bot's own
+                 PR. Handle only that PR, as the rules say, even if it is a draft. Don't reply to anyone.
+               - Otherwise (`schedule`, `workflow_dispatch`, or `sweep`, which is maintainer
+                 @${{ github.event.comment.user.login }} asking for a sweep now; don't reply to that
+                 comment): list open PRs, newest first:
+                 `gh pr list --state open --limit 100 --json number,title,author,headRefName,isDraft,createdAt`
+                 Skip drafts. Take an action (comment, tag, label, or merge) on at most
+                 ${{ steps.settings.outputs.max_prs }} PRs this run, then stop. PRs you skip without acting
+                 (drafts, no new activity since your last comment) do not count toward the limit.
+                 Revisit is ${{ steps.settings.outputs.revisit }} for this sweep: see "Revisiting PRs" in the rules.
+            3. For each PR, inspect it with `gh pr view <n> --comments`, `gh pr diff <n>`,
+               and `gh pr checks <n>`. For a failed check, read its log with
+               `gh run view <run-id> --log-failed` (the run ID is in the check's link).
+               Read any issue it fixes with `gh issue view <n> --comments`.
+               Read the surrounding source in this checkout, and its `git log`/`git blame`,
+               when you need context to judge the change.
+            4. Take exactly one action per PR as the rules file specifies. Post every comment with
+               `.github/mergatron_comment.sh <number> "<body>"`. Every comment follows
+               "Writing comments" in the rules: an unlabeled bottom line first, then only what
+               is necessary. If the script refuses a comment as too long, shorten it and post again.
+            5. Finish with a short summary table: PR number, title, action taken, reason.
+               List any PRs left unprocessed because of the limit.
+          # Keep the allow list strict: the action's default auto mode can approve other tools.
+          # The bot's only ways to write are the
+          # three scripts on the list: mergatron_comment.sh (comments), mergatron_label.sh
+          # (labels and reviewers), and mergatron_guard.sh (merges; not in conservative mode).
+          claude_args: >-
+            --permission-mode default
+            --max-turns 150
+            --allowedTools "Read,Grep,Glob,Bash(gh pr list:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(.github/mergatron_label.sh:*),Bash(gh issue list:*),Bash(gh issue view:*),Bash(.github/mergatron_comment.sh:*),Bash(git log:*),Bash(git blame:*),Bash(.github/mergatron_guard.sh:*)"
+            --disallowedTools "Edit,Write,MultiEdit,NotebookEdit"
