@@ -35,7 +35,13 @@ class RadialDistributionFunction(BaseFeaturizer):
     def __init__(self, cutoff=20.0, bin_size=0.1):
         self.cutoff = cutoff
         self.bin_size = bin_size
-        self.bin_distances = np.arange(0, cutoff, bin_size)
+
+    @property
+    def bin_distances(self) -> np.ndarray:
+        """Return the lower edges of the shells below the cutoff."""
+        distances = np.arange(0, self.cutoff, self.bin_size)
+        # Floating-point rounding in arange can include the cutoff itself.
+        return distances[distances < self.cutoff]
 
     def precheck(self, s):
         """
@@ -68,7 +74,7 @@ class RadialDistributionFunction(BaseFeaturizer):
         # Compute a histogram
         dist_hist, dist_bins = np.histogram(
             all_distances,
-            bins=np.arange(0, self.cutoff + self.bin_size, self.bin_size),
+            bins=np.append(self.bin_distances, self.cutoff),
             density=False,
         )
 
