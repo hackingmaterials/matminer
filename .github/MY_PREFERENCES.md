@@ -31,7 +31,8 @@ pip-tools = yes
 allow-no-ci = no
 autofix-retries = 3
 ci-workflow = Testing
-scan-cron = weekly
+scan = on
+scan-cron = 0 16 1 * *
 max-issues = 3
 deps-cron = 0 8 * * 1
 ```
@@ -53,6 +54,9 @@ over these doesn't remove the ones an update no longer makes, so
 - `mergatron_autofix_rules.md`
 - `mergatron_autofix_publish.sh`
 - `workflows/mergatron_autofix.yml`
+- `mergatron_scan_rules.md`
+- `mergatron_issue.sh`
+- `workflows/mergatron_scan.yml`
 - `workflows/upgrade-dependencies.yml`
 - `MY_PREFERENCES.md`
 
@@ -64,6 +68,8 @@ over these doesn't remove the ones an update no longer makes, so
   everything gets fucking escalated here."
 - "Escalate less" wording (2026-12-14): "Fine write it into preferences
   in not so many words, and push to matminer."
+- Scan (2026-12-17): "Monthly, turn it on." (`scan = on`, `scan-cron =
+  0 16 1 * *`: the 1st of each month, 9am Pacific.)
 - Nothing else recorded: the setup conversation wasn't saved. Apart from
   "Escalate less", the changes below are every difference between the
   files in use and what `setup.sh` made for the options above.

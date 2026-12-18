@@ -1,0 +1,97 @@
+# claude_scan in mergatron_lib.sh: read the repository and open issues for
+# real problems: bugs, security problems, docs that contradict the code.
+# The schedule, a run by hand, and "@claude scan <focus>" (through the
+# command job in mergatron.yml) all start this same run. Claude reads the
+# default branch; nothing is run or changed. Its only way to open an issue is
+# .github/mergatron_issue.sh, which allows at most scan_max_issues per run.
+# Runs only with scan = on in .github/mergatron.conf.
+name: mergatron-scan
+
+on:
+  # How often the bot scans, in UTC. Some choices:
+  #   "0 16 * * 1"    Mondays, 9am Pacific (default)
+  #   "0 16 1 * *"    the first of each month
+  #   "0 16 * * 1-5"  weekdays
+  # Delete the schedule block to scan only when run by hand.
+  schedule:
+    - cron: "0 16 1 * *"
+  workflow_dispatch: # by hand from the Actions tab, or "@claude scan"
+    inputs:
+      focus:
+        description: What to look at (optional), e.g. "the file parsers"
+        required: false
+
+jobs:
+  scan:
+    concurrency:
+      group: mergatron-scan
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Claude works with the Claude app's token (id-token gets it).
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      id-token: write
+
+    steps:
+      # The default branch, with full history for git log and git blame.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether to run
+        id: settings
+        run: |
+          source .github/mergatron_lib.sh
+          load_conf .github/mergatron.conf
+          [[ "$scan" =~ ^(on|off)$ ]] || fail "bad scan '$scan'"
+          [[ "$scan_max_issues" =~ ^[1-9][0-9]*$ ]] || fail "bad scan_max_issues '$scan_max_issues'"
+          echo "max_issues=$scan_max_issues" >>"$GITHUB_OUTPUT"
+          if [[ "$scan" == on ]]; then
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "scan is off in mergatron.conf; nothing to do."
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          fi
+
+      # Lock the gate scripts, rules, and settings: root-owned and read-only,
+      # so nothing Claude runs can overwrite them (issue #41). Claude runs as
+      # the runner user, which can't write or delete root-owned files in a
+      # read-only folder.
+      - name: Lock the gate
+        if: steps.settings.outputs.run == 'true'
+        run: |
+          sudo chown -R root:root .github
+          sudo chmod -R a-w .github
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.settings.outputs.run == 'true'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The action refuses runs started by a bot unless it is listed here.
+          # "@claude scan" starts this workflow from the command job in
+          # mergatron.yml, as github-actions[bot].
+          allowed_bots: "github-actions[bot]"
+          prompt: |
+            You are the scan bot for ${{ github.repository }}.
+
+            1. Read .github/mergatron_scan_rules.md and follow it, and the sections of
+               .github/mergatron_rules.md it names.
+            2. Focus: ${{ inputs.focus || 'none; choose as the rules say.' }}
+            3. Open at most ${{ steps.settings.outputs.max_issues }} issues, each with
+               `.github/mergatron_issue.sh "<title>" "<body>"`. If it refuses one, fix what it
+               says, or drop the issue.
+            4. Finish with the summary table the rules describe.
+            Run git only as `.github/mergatron_git.sh <log|blame|show> <args>`.
+          # Keep the allow list strict: the action's default auto mode can approve other tools.
+          # Reads of the process environment (/proc) and the runner's temp
+          # folder, where the action keeps tokens, are denied (issue #35).
+          # Git only through mergatron_git.sh, which refuses --output and
+          # turns off config that runs commands (issue #50).
+          claude_args: >-
+            --permission-mode default
+            --max-turns 150
+            --allowedTools "Read,Grep,Glob,Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(.github/mergatron_git.sh:*),Bash(.github/mergatron_issue.sh:*)"
+            --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,Read(//proc/**),Read(//sys/**),Read(/${{ runner.temp }}/**)"
