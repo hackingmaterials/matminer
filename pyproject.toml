@@ -71,7 +71,7 @@ dev = [
     "pylint",
     "sphinx"
 ]
-tests = ["matminer[mpds,describe,mdfforge,aflow,citrine,dev]"]
+tests = ["matminer[mpds,dscribe,mdfforge,aflow,citrine,dev]"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
