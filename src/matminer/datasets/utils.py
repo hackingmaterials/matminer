@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import tempfile
 import time
 import warnings
 
@@ -98,20 +99,19 @@ def _validate_dataset(data_path, url=None, file_hash=None, download_if_missing=T
     )
     if do_download:
         n_retries = 0
+        part_path = f"{data_path}.part"
         while n_retries <= n_retries_allowed:
             try:
-                _fetch_external_dataset(url, data_path)
+                _fetch_external_dataset(url, part_path)
 
                 # Check to see if file hash matches the expected value, if hash is provided
                 if file_hash is not None:
-                    if file_hash != _get_file_sha256_hash(data_path):
+                    if file_hash != _get_file_sha256_hash(part_path):
                         raise UserWarning
+                os.replace(part_path, data_path)
                 break
             except UserWarning:
                 warnings.warn(hash_mismatch_msg)
-                # Remove the corrupt file so it is not loaded on a later call
-                if os.path.exists(data_path):
-                    os.remove(data_path)
                 if n_retries < n_retries_allowed:
                     warnings.warn(f"Waiting {download_retry_wait}s and trying again...")
                     time.sleep(download_retry_wait)
@@ -121,9 +121,12 @@ def _validate_dataset(data_path, url=None, file_hash=None, download_if_missing=T
                         f"due to repeated hash validation failures."
                     )
                 n_retries += 1
+            finally:
+                if os.path.exists(part_path):
+                    os.remove(part_path)
 
 
-def _fetch_external_dataset(url, file_path):
+def _fetch_external_dataset(url, file_path, timeout=(10, 60)):
     """
     Downloads file from a given url
 
@@ -132,6 +135,8 @@ def _fetch_external_dataset(url, file_path):
 
         file_path (str): string of where to save the file to be retrieved
 
+        timeout (float, tuple, None): connect/read timeout passed to requests.get
+
     Returns (None)
     """
 
@@ -139,24 +144,35 @@ def _fetch_external_dataset(url, file_path):
     msg = f"Fetching {os.path.basename(file_path)} from {url} to {file_path}"
     print(msg, flush=True)
 
-    r = requests.get(url, stream=True)
-
-    pbar = tqdm.tqdm(
-        desc=f"Fetching {url} in MB",
-        position=0,
-        leave=True,
-        ascii=True,
-        total=len(r.content),
-        unit="MB",
-        unit_scale=1e-6,
-    )
-    chunk_size = 2048
-    with open(file_path, "wb") as file_out:
-        for chunk in r.iter_content(chunk_size=chunk_size):
-            pbar.update(chunk_size)
-            file_out.write(chunk)
-
-    r.close()
+    target_dir = os.path.dirname(os.path.abspath(file_path))
+    fd, tmp_path = tempfile.mkstemp(prefix=f".{os.path.basename(file_path)}.", suffix=".part", dir=target_dir)
+    os.close(fd)
+    try:
+        with requests.get(url, stream=True, timeout=timeout) as r:
+            r.raise_for_status()
+            content_length = r.headers.get("Content-Length")
+            total = int(content_length) if content_length and content_length.isdigit() else None
+            chunk_size = 2048
+            with (
+                tqdm.tqdm(
+                    desc=f"Fetching {url} in MB",
+                    position=0,
+                    leave=True,
+                    ascii=True,
+                    total=total,
+                    unit="MB",
+                    unit_scale=1e-6,
+                ) as pbar,
+                open(tmp_path, "wb") as file_out,
+            ):
+                for chunk in r.iter_content(chunk_size=chunk_size):
+                    if chunk:
+                        pbar.update(len(chunk))
+                        file_out.write(chunk)
+        os.replace(tmp_path, file_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 def _get_file_sha256_hash(file_path):
