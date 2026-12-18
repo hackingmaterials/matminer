@@ -207,7 +207,7 @@ class BaseFeaturizer(BaseEstimator, TransformerMixin, ABC):
             if inplace:
                 df[precheck_col] = prechecks
             else:
-                res = pd.DataFrame({precheck_col: prechecks})
+                res = pd.DataFrame({precheck_col: prechecks}, index=df.index)
                 df = pd.concat([df, res], axis=1)
             return df
 
