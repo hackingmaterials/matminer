@@ -1,6 +1,6 @@
 # Mergatron preferences for hackingmaterials/matminer
 
-Made by `setup.sh` in mergatron at commit `d9c4f45`.
+Made by `setup.sh` in mergatron at commit `670c3d7`.
 
 Keep this file in the repository's `.github/`, with the other mergatron
 files. When mergatron changes, it makes new files from these
@@ -33,7 +33,7 @@ autofix-retries = 3
 ci-workflow = Testing
 scan-cron = weekly
 max-issues = 3
-annoyance = cron
+deps-cron = 0 8 * * 1
 ```
 
 ## Files
@@ -45,6 +45,7 @@ over these doesn't remove the ones an update no longer makes, so
 - `mergatron_rules.md`
 - `mergatron.conf`
 - `mergatron_lib.sh`
+- `mergatron_git.sh`
 - `mergatron_comment.sh`
 - `mergatron_label.sh`
 - `workflows/mergatron.yml`

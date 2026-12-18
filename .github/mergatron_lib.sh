@@ -29,7 +29,11 @@ load_conf() {
   # The triage workflow.
   max_prs_per_run=5
   mentions=on
-  annoyance=""
+  revisit=""
+  scheduled_fix=""
+  fork_copy=""
+  review_on_open=""
+  review_on_push=""
   max_comment_words=120
   # Merging (mergatron_guard.sh).
   merge_kinds=()
@@ -66,7 +70,11 @@ load_conf() {
       mode) mode="$value" ;;
       max_prs_per_run) max_prs_per_run="$value" ;;
       mentions) mentions="$value" ;;
-      annoyance) annoyance="$value" ;;
+      revisit) revisit="$value" ;;
+      scheduled_fix) scheduled_fix="$value" ;;
+      fork_copy) fork_copy="$value" ;;
+      review_on_open) review_on_open="$value" ;;
+      review_on_push) review_on_push="$value" ;;
       max_comment_words) max_comment_words="$value" ;;
       merge) merge_kinds+=("$value") ;;
       allow_no_ci) allow_no_ci="$value" ;;
@@ -96,11 +104,11 @@ load_conf() {
 
   # A missing mode means the safest one.
   [[ -n "$mode" ]] || mode=conservative
-  [[ "$mode" =~ ^(conservative|normal|mayhem)$ ]] || fail "bad mode '$mode' in $conf"
+  [[ "$mode" =~ ^(conservative|normal|mayhem|ultra-mayhem)$ ]] || fail "bad mode '$mode' in $conf"
   if [[ ${#merge_kinds[@]} -eq 0 ]]; then
     case "$mode" in
       normal) merge_kinds=(docs deps tested) ;;
-      mayhem) merge_kinds=(docs deps tested reviewed) ;;
+      mayhem | ultra-mayhem) merge_kinds=(docs deps tested reviewed) ;;
     esac
   fi
   if [[ -z "$autofix" ]]; then
@@ -112,38 +120,121 @@ load_conf() {
   [[ -n "$autofix_issues" ]] || autofix_issues="$autofix"
   if [[ -z "$merge_own_fixes" ]]; then
     merge_own_fixes=no
-    [[ "$mode" != mayhem ]] || merge_own_fixes=yes
+    [[ ! "$mode" =~ mayhem$ ]] || merge_own_fixes=yes
   fi
   # Conservative never commits or merges, whatever the file says.
   if [[ "$mode" == conservative ]]; then
     autofix=off autofix_prs=off autofix_issues=off merge_own_fixes=no
   fi
-  # A missing annoyance line means the scheduled sweep alone.
-  [[ -n "$annoyance" ]] || annoyance=cron
-  local a
-  for a in ${annoyance//,/ }; do
-    [[ "$a" =~ ^(cron|open|push|revisit|none)$ ]] || fail "bad annoyance '$a' in $conf"
+  # Ultra-mayhem is mayhem that also reviews PRs as they open and change,
+  # revisits PRs it acted on last, fixes labelled issues on a schedule, and
+  # fixes PRs from forks on a copy.
+  local k
+  for k in revisit review_on_open review_on_push scheduled_fix fork_copy; do
+    if [[ -z "${!k}" ]]; then
+      printf -v "$k" off
+      [[ "$mode" != ultra-mayhem ]] || printf -v "$k" on
+    fi
   done
+  for k in revisit review_on_open review_on_push scheduled_fix fork_copy; do
+    [[ "${!k}" =~ ^(on|off)$ ]] || fail "bad $k '${!k}' in $conf"
+  done
+  # Fixing unasked is for ultra-mayhem only, and needs issue fixes.
+  [[ "$mode" == ultra-mayhem && "$autofix_issues" == on ]] || scheduled_fix=off
   # Retries need issue fixes: the bot only retries its own autofix/issue-* PRs.
   [[ -n "$autofix_retries" ]] || autofix_retries=3
   [[ "$autofix_issues" == on ]] || autofix_retries=0
   return 0
 }
 
-# True if $1 (cron, open, push, or revisit) is in the annoyance setting:
-# the bot acts on PRs that way without being asked.
-annoys() {
-  local a
-  for a in ${annoyance//,/ }; do
-    [[ "$a" != "$1" ]] || return 0
+# Every action the bots take, and the one command that runs it. A
+# maintainer's command and an automatic trigger for the same action run the
+# same thing: the same workflow, with the same inputs and the same prompt.
+# No action is only automatic, and no command is only free-form.
+#
+#   command           action              workflow            automatic trigger
+#   @claude sweep     claude_sweep        mergatron.yml       the schedule (its cron line)
+#   @claude review    claude_review_pr    mergatron.yml       a PR opens or gets commits
+#                                                             (review_on_open,
+#                                                             review_on_push); CI passes
+#                                                             on a bot PR
+#   @claude fix       claude_fix_issue    mergatron_autofix   CI fails on a bot PR, which
+#                                                             counts as its issue
+#     on an issue, or on the bot's own autofix/issue-<n> PR for it
+#                     claude_fix_pr       mergatron_autofix   none
+#     on any other PR from a branch in this repository
+#                     claude_fix_pr_fork  mergatron_autofix   none
+#     on a PR from a fork: commits to a copy of it, autofix/pr-<n>, and
+#     opens that as a PR linking back (the bot can't push to forks)
+#   @claude scan      claude_scan         mergatron_scan      the scan schedule
+#   @claude ask, or   claude_answer       mergatron.yml       none
+#   any other text
+#
+# tests/command_table.sh checks that each workflow trigger maps to a row.
+mergatron_commands=(sweep review fix scan ask)
+
+# Print the command in the comment $1: the word right after its first
+# "@claude", in lower case, if that word is in mergatron_commands and ends
+# at a space, a colon, or the end. Otherwise print "ask": the comment is a
+# question. Print nothing if the comment doesn't mention @claude.
+comment_command() {
+  local lower rest word c
+  lower=$(tr '[:upper:]' '[:lower:]' <<<"$1")
+  [[ "$lower" == *@claude* ]] || return 0
+  rest="${lower#*@claude}"
+  if [[ "$rest" =~ ^[[:space:]]+([a-z]+)([[:space:]:]|$) ]]; then
+    word="${BASH_REMATCH[1]}"
+    for c in "${mergatron_commands[@]}"; do
+      if [[ "$c" == "$word" ]]; then
+        echo "$c"
+        return 0
+      fi
+    done
+  fi
+  echo ask
+}
+
+# Print what follows the command word in the comment $1, as written,
+# without surrounding spaces or a leading colon: e.g. "the parsers" for
+# "@claude scan: the parsers". Nothing if the comment doesn't mention @claude.
+command_text() {
+  local lower pre rest word
+  lower=$(tr '[:upper:]' '[:lower:]' <<<"$1")
+  [[ "$lower" == *@claude* ]] || return 0
+  pre="${lower%%@claude*}"
+  rest="${1:${#pre}+7}"
+  rest="${rest#"${rest%%[![:space:]]*}"}"
+  word="${rest%%[[:space:]:]*}"
+  rest="${rest:${#word}}"
+  rest="${rest#:}"
+  rest="${rest#"${rest%%[![:space:]]*}"}"
+  rest="${rest%"${rest##*[![:space:]]}"}"
+  echo "$rest"
+}
+
+# Stop if the text in $1 looks like it holds a secret (issue #35): an API
+# key or token by its shape, or the value of a secret this run holds, as
+# is or base64-encoded. The scripts that publish text call this, so a bot
+# steered by text it read still can't post a key. Never prints the secret.
+refuse_secrets() {
+  local text="$1" name value
+  if grep -qE 'sk-ant-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}' <<<"$text"; then
+    fail "the text looks like it holds a secret (an API key or token), so it was not published. Remove it and try again."
+  fi
+  for name in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN GH_TOKEN GITHUB_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_RUNTIME_TOKEN; do
+    value="${!name:-}"
+    [[ ${#value} -ge 12 ]] || continue
+    if [[ "$text" == *"$value"* || "$text" == *"$(printf %s "$value" | base64 | tr -d '\n')"* ]]; then
+      fail "the text holds the value of $name, so it was not published."
+    fi
   done
-  return 1
 }
 
 # Read a PR's JSON (with statusCheckRollup) on stdin and print the state of
 # its checks: none, pending, failed (a check failed and none are still
-# running), passed (all green), or other (e.g. cancelled, or waiting for
-# approval). Green means what mergatron_guard.sh accepts.
+# running), passed (all green, and at least one succeeded), or other (e.g.
+# cancelled, waiting for approval, or all skipped or neutral). Green means
+# what mergatron_guard.sh accepts.
 ci_state() {
   jq -r '[.statusCheckRollup[]?
       | (((.conclusion // "") | if . == "" then null else . end) // .status // .state // "")
@@ -151,7 +242,7 @@ ci_state() {
     | if ($r | length) == 0 then "none"
       elif any($r[]; IN("QUEUED", "IN_PROGRESS", "PENDING", "EXPECTED", "WAITING", "REQUESTED")) then "pending"
       elif any($r[]; IN("FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR")) then "failed"
-      elif all($r[]; IN("SUCCESS", "NEUTRAL", "SKIPPED")) then "passed"
+      elif all($r[]; IN("SUCCESS", "NEUTRAL", "SKIPPED")) and any($r[]; . == "SUCCESS") then "passed"
       else "other" end'
 }
 

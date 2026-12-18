@@ -8,8 +8,8 @@ name: upgrade dependencies
 on:
   workflow_dispatch: # Allow running on-demand
   schedule:
-    # Runs every Monday at 8:00 UTC (4:00 Eastern)
-    - cron: '0 8 * * 1'
+    # When it runs (UTC); set with setup.sh --deps-cron.
+    - cron: "0 8 * * 1"
 
 env:
   # Must match deps_branch in .github/mergatron.conf.

@@ -25,4 +25,5 @@ words=$(perl -0pe 's{<details\b(?![^>]*\bopen\b).*?</details>}{}gs' <<<"$body" |
 [[ "$words" -le "$max_comment_words" ]] ||
   fail "$words words outside <details> (limit $max_comment_words). Shorten it, or move detail into one <details> section, and post again."
 
+refuse_secrets "$body"
 gh issue comment "$number" --body "$body"

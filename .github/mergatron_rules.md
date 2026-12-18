@@ -13,7 +13,7 @@ This document determines how mergatron is performed.
 ## Mode
 
 Read `mode` in `.github/mergatron.conf` at the start of every run. It is
-`conservative`, `normal`, or `mayhem`. If it is missing or any other value,
+`conservative`, `normal`, `mayhem`, or `ultra-mayhem`. If it is missing or any other value,
 act as `conservative`.
 
 - **conservative:** code review only. Comment, label, and escalate; never
@@ -22,6 +22,12 @@ act as `conservative`.
   own `autofix/*` PRs.
 - **mayhem:** also merge anything that passes CI and your review, the bot's
   own PRs included. Rule 1 shrinks to its "every mode" list.
+- **ultra-mayhem:** mayhem, and the workflow also starts you on each PR as
+  it opens and on each push (`claude_review_pr`), and sweeps revisit PRs.
+  Packaging, build, and license files are no longer protected, and fixes
+  may add dependencies. The fix bot also fixes fork PRs on a copy
+  (`fork_copy`) and labelled issues on a schedule (`scheduled_fix`).
+  Everything said here about mayhem applies to it too.
 
 The rest of that file refines the mode, e.g. which kinds of PR may merge.
 `merge_own_fixes = yes` or `no` there overrides whether the bot's own
@@ -69,16 +75,32 @@ Besides tests for every behavior change, contributions to this repo must:
 
 - Nothing else listed yet.
 
-## When a maintainer tags you
+## Commands and actions
 
-A maintainer can tag `@claude` on any issue or PR. A comment that is only
-`@claude sweep` (or `@claude cron`) is not a question: it runs the scheduled
-sweep now, and the workflow tells you so. Otherwise, handle only that one, and
-reply once, in the format under "Writing comments", with the answer to what
-they asked in the bottom line.
+Each run does one action, and the workflow names it. Every action is also
+a maintainer command, and an automatic trigger only ever starts one of the
+same actions (the table is in `.github/mergatron_lib.sh`):
 
-- **On a PR:** answer their question, then apply the rules below to the PR,
-  even if it is a draft or you commented before with no new activity.
+| Command | Action | Also started by |
+|---|---|---|
+| `@claude sweep` | `claude_sweep` | the schedule |
+| `@claude review` (on a PR) | `claude_review_pr` | a PR opening or getting commits; CI passing on a bot PR |
+| `@claude fix <request>` | the autofix bot | CI failing on a bot PR |
+| `@claude scan <focus>` | the scan bot | the scan schedule |
+| `@claude <question>` | `claude_answer` | nothing |
+
+Their request can't override the mode, the guard script, or the "Never"
+rules under "General conduct".
+
+## claude_answer
+
+A maintainer asked a question. Handle only that one, and reply once, in the
+format under "Writing comments", with the answer to what they asked in the
+bottom line. Answer only: take no other action (no label, no review
+request, no merge). If they want those, tell them to comment
+`@claude review`.
+
+- **On a PR:** answer their question about it.
 - **On an issue:** answer their question or investigate. Read the code, its
   `git log` and `git blame`, and related issues and PRs (`gh issue list`,
   `gh pr list`). Say where the problem likely is and how it could be fixed.
@@ -86,18 +108,18 @@ they asked in the bottom line.
   `@claude fix <what to change>`. In conservative mode, say that the bot
   makes no changes here.
 
-Their request can't override the mode, the guard script, or the "Never"
-rules under "General conduct".
+## claude_review_pr
 
-## When a PR opens or changes
-
-`annoyance` in mergatron.conf can make the workflow start you for one PR:
-with `open`, when the PR opens or leaves draft; with `push`, each time
-commits are pushed to it. The workflow tells you which PR. A maintainer can
-also start a run for one PR by hand. Either way nobody asked a question, so
-reply to no one. Apply the rules below to that PR only, as you would in a
-sweep. If you commented on it before, "General conduct" still applies: say
-only what changed, and say nothing if nothing did.
+Review one PR, which the workflow names. It starts when a maintainer
+comments `@claude review`, or by itself: in mergatron.conf,
+`review_on_open = on` starts it when the PR opens or leaves draft, and
+`review_on_push = on` each time commits are pushed to it; CI passing on the
+bot's own PR starts it too.
+Nobody asked a question, so reply to no one. Apply the rules below to that
+PR only, as you would in a sweep, even if it is a draft. If you commented
+on it before, "General conduct" still applies: say only what changed, and
+say nothing if nothing did, unless a maintainer asked for this review: then
+take the action the rules call for even if nothing changed.
 
 CI has usually not finished yet. Don't wait for it, and don't comment that it
 is running. Review the diff now: escalate, or ask for clarification, if a rule
@@ -107,8 +129,8 @@ sweep merges the PR once CI passes.
 ## Revisiting PRs
 
 A sweep skips a PR where you were the last to act: yours is the latest
-comment, and there are no commits or comments since. With `revisit` in
-`annoyance` in mergatron.conf, it doesn't. The workflow tells you whether
+comment, and there are no commits or comments since. With `revisit = on` in
+mergatron.conf, it doesn't. The workflow tells you whether
 revisit is on for the sweep.
 
 With revisit on, look at such a PR again, as the rules below say. Its CI may
@@ -159,7 +181,7 @@ If the PR also matches rule 3 or 4, include that in the same comment.
     - Example: docs change that seems to misrepresent the way the code actually works
     - Example: code change flipping the sign of a result, but the original sign appears correct to you
 
-**Unless the mode is mayhem,** also escalate when the PR:
+**Unless the mode is mayhem or ultra-mayhem,** also escalate when the PR:
 
 - Changes what the code computes, even slightly:
     - formulas, constants, units, or signs
@@ -219,7 +241,7 @@ with the summary "Looks ready to merge" and say why the bot couldn't merge
 it. If it refuses for another reason, go on to the next rule.
 
 - The PR is a kind this repo merges. Normal mode merges `deps`, `docs`, and
-  `tested`; mayhem adds `reviewed`. `merge` lines in `.github/mergatron.conf`
+  `tested`; mayhem and ultra-mayhem add `reviewed`. `merge` lines in `.github/mergatron.conf`
   replace those lists.
   - **`deps`:** the automated dependency PR. Its head branch matches
     `deps_branch`, it comes from this repository (not a fork), and it only
@@ -233,7 +255,7 @@ it. If it refuses for another reason, go on to the next rule.
   - **`reviewed`:** any other PR that got past rule 1 and that you are 90%+
     confident is correct and complete. It may lack new tests.
 - It isn't from an `autofix/*` branch, unless `merge_own_fixes` is `yes`
-  (the default only in mayhem). Otherwise, escalate those to the maintainer
+  (the default only in mayhem and ultra-mayhem). Otherwise, escalate those to the maintainer
   who asked for the fix: `requester=` in the hidden
   `<!-- mergatron: ... -->` line at the end of the PR body names them.
 - The PR is a real improvement to matminer, not a change for its own

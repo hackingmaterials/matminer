@@ -133,6 +133,9 @@ bad=$(jq -r '.statusCheckRollup[]
   | select(($r | ascii_upcase) as $u | ["SUCCESS","NEUTRAL","SKIPPED"] | index($u) | not)
   | "\(.name // .context): \($r)"' <<<"$info")
 [[ -z "$bad" ]] || fail "CI not green: $(tr '\n' ';' <<<"$bad")"
+# Check a test ran: checks that were all skipped or neutral tested nothing.
+[[ "$n_checks" -eq 0 || $(ci_state <<<"$info") == passed ]] ||
+  fail "no CI check passed; all were skipped or neutral"
 
 # Merge the exact commit checked.
 gh pr merge "$pr" "--$merge_method" --match-head-commit "$(jq -r .headRefOid <<<"$info")"
