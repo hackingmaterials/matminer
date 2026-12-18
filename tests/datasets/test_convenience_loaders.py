@@ -1,4 +1,6 @@
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import call, patch
 
 import pandas as pd
 
@@ -208,6 +210,34 @@ if do_complete_test:
             df = load_brgoch_superhard_training(subset="basic_descriptors", drop_suspect=True)
             self.assertEqual(len(df), 2494)
             self.assertEqual(len(df.columns), 4)
+
+
+class ConvenienceLoadersUnitTest(unittest.TestCase):
+    def test_load_double_perovskites_gap_forwards_args(self):
+        fake_df = pd.DataFrame({"gap": [1.0]})
+        with patch("matminer.datasets.convenience_loaders.load_dataset", return_value=fake_df) as mock_load:
+            result = load_double_perovskites_gap(data_home="/custom/dir", download_if_missing=False)
+            self.assertIs(result, fake_df)
+            mock_load.assert_called_once_with("double_perovskites_gap", "/custom/dir", False)
+
+            mock_load.reset_mock()
+            gap_df, lumo_df = load_double_perovskites_gap(
+                return_lumo=True, data_home="/custom/dir", download_if_missing=False
+            )
+            self.assertIs(gap_df, fake_df)
+            self.assertIs(lumo_df, fake_df)
+            self.assertEqual(
+                mock_load.call_args_list,
+                [
+                    call("double_perovskites_gap", "/custom/dir", False),
+                    call("double_perovskites_gap_lumo", "/custom/dir", False),
+                ],
+            )
+
+    def test_load_double_perovskites_gap_respects_download_if_missing(self):
+        with TemporaryDirectory() as tmpdir:
+            with self.assertRaises(OSError):
+                load_double_perovskites_gap(data_home=tmpdir, download_if_missing=False)
 
 
 if __name__ == "__main__":
