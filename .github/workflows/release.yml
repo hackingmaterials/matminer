@@ -16,16 +16,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-          cache: "pip"
+      - uses: astral-sh/setup-uv@v6
 
       - name: Install dependencies
         run: |
-          python${{ matrix.python-version }} -m pip install --upgrade 'pip<26' pip-tools build setuptools setuptools_scm wheel
-          python${{ matrix.python-version }} -m piptools sync --user requirements/ubuntu-latest_py${{ matrix.python-version }}.txt
-          python${{ matrix.python-version }} -m pip install --no-deps .
+          uv pip install --system --python python${{ matrix.python-version }} build setuptools setuptools_scm wheel ".[tests]"
 
       - name: Build package
         run: python${{ matrix.python-version }} -m build
@@ -47,16 +45,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-          cache: "pip"
+      - uses: astral-sh/setup-uv@v6
 
       - name: Install dependencies
         run: |
-          python${{ matrix.python-version }} -m pip install --upgrade 'pip<26' pip-tools build setuptools setuptools_scm wheel
-          python${{ matrix.python-version }} -m piptools sync --user requirements/ubuntu-latest_py${{ matrix.python-version }}.txt
-          python${{ matrix.python-version }} -m pip install --no-deps .
+          uv pip install --system --python python${{ matrix.python-version }} build setuptools setuptools_scm wheel ".[tests]"
 
       - name: Build docs
         run: |

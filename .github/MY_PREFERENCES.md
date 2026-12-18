@@ -1,6 +1,6 @@
 # Mergatron preferences for hackingmaterials/matminer
 
-Made by `setup.sh` in mergatron at commit `670c3d7`.
+Made by `setup.sh` in mergatron at commit `26e40eb`.
 
 Keep this file in the repository's `.github/`, with the other mergatron
 files. When mergatron changes, it makes new files from these
@@ -27,14 +27,13 @@ cron = weekly
 max-prs = 10
 mentions = on
 autofix = on
-pip-tools = yes
+pip-tools = no
 allow-no-ci = no
 autofix-retries = 3
 ci-workflow = Testing
 scan = on
 scan-cron = 0 16 1 * *
 max-issues = 3
-deps-cron = 0 8 * * 1
 ```
 
 ## Files
@@ -57,7 +56,6 @@ over these doesn't remove the ones an update no longer makes, so
 - `mergatron_scan_rules.md`
 - `mergatron_issue.sh`
 - `workflows/mergatron_scan.yml`
-- `workflows/upgrade-dependencies.yml`
 - `MY_PREFERENCES.md`
 
 ## Customizations
@@ -70,6 +68,10 @@ over these doesn't remove the ones an update no longer makes, so
   in not so many words, and push to matminer."
 - Scan (2026-12-17): "Monthly, turn it on." (`scan = on`, `scan-cron =
   0 16 1 * *`: the 1st of each month, 9am Pacific.)
+- Lock files (2026-12-18): "Fix it" for issue #983 ("Should upgrade to uv
+  for tests and consider *not* locking requirements"): `pip-tools = no`.
+  The lock files and `workflows/upgrade-dependencies.yml` are gone; CI
+  installs from `pyproject.toml` with uv.
 - Nothing else recorded: the setup conversation wasn't saved. Apart from
   "Escalate less", the changes below are every difference between the
   files in use and what `setup.sh` made for the options above.

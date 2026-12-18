@@ -47,7 +47,6 @@ and then enter the cloned repository/folder to install in developer mode:
 .. code-block:: bash
 
     $ cd matminer
-    $ pip install -r requirements/requirements-ubuntu_py3.11.txt  # or corresponding file for your platform
     $ pip install -e .
 
 To update matminer, simply enter your cloned folder and type ``git pull``g

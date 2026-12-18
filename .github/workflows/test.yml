@@ -53,22 +53,24 @@ jobs:
       with:
         fetch-depth: 0
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
-        cache: "pip"
-        cache-dependency-path: '**/setup.py'
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+        cache-dependency-glob: pyproject.toml
 
     - name: Install Python dependencies
       run: |
-        python${{ matrix.python-version }} -m pip install --upgrade 'pip<26' pip-tools
-        python${{ matrix.python-version }} -m piptools sync --user requirements/ubuntu-latest_py${{ matrix.python-version }}.txt
+        # Unlocked, from pyproject.toml, as users install it.
         # Using non-editable install for testing building of MANIFEST files
-        python${{ matrix.python-version }} -m pip install --no-deps .
+        uv pip install --system --python python${{ matrix.python-version }} ".[tests]"
 
     - name: linting
       run: |
-        python${{ matrix.python-version }} -m pip install pre-commit
+        uv pip install --system --python python${{ matrix.python-version }} pre-commit
         pre-commit run --all-files
 
     - name: Run tests
