@@ -1,14 +1,14 @@
 """
 Structure featurizers implementing radial distribution functions.
 """
+
 import itertools
 import math
-from copy import copy
 from operator import itemgetter
 
 import numpy as np
 from pymatgen.analysis.local_env import ValenceIonicRadiusEvaluator
-from pymatgen.core.periodic_table import Element, Specie
+from pymatgen.core.periodic_table import Element, Species
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
 from matminer.featurizers.base import BaseFeaturizer
@@ -157,7 +157,7 @@ class PartialRadialDistributionFunction(BaseFeaturizer):
 
         # Get all of the elements that appaer
         for strc in X:
-            elements.update([e.element if isinstance(e, Specie) else e for e in strc.composition.keys()])
+            elements.update([e.element if isinstance(e, Species) else e for e in strc.composition.keys()])
 
         # Remove the elements excluded by the user
         elements.difference_update([Element(e) for e in self.exclude_elems])
@@ -206,7 +206,7 @@ class PartialRadialDistributionFunction(BaseFeaturizer):
                 and the value is the radial distribution function for those paris of elements
         """
         # Get the composition of the array
-        s = copy(s)
+        s = s.copy()
         s.remove_oxidation_states()
         composition = s.composition.fractional_composition.to_reduced_dict
 
