@@ -35,9 +35,9 @@ class StructureRDFTest(StructureFeaturesTest):
         self.assertEqual(np.count_nonzero(diamond_rdf), 116)
 
         # Check the values for a few individual peaks
-        self.assertAlmostEqual(diamond_rdf[int(round(1.5 / 0.1))], 15.12755155)
-        self.assertAlmostEqual(diamond_rdf[int(round(2.9 / 0.1))], 12.53193948)
-        self.assertAlmostEqual(diamond_rdf[int(round(19.9 / 0.1))], 0.822126129)
+        self.assertAlmostEqual(diamond_rdf[int(round(1.5 / 0.1))], 7.563775773)
+        self.assertAlmostEqual(diamond_rdf[int(round(2.9 / 0.1))], 6.265969742)
+        self.assertAlmostEqual(diamond_rdf[int(round(19.9 / 0.1))], 0.411063065)
 
         # Check the feature labels make sense
         self.assertEqual(rdf.feature_labels()[0], "rdf [0.00000 - 0.10000]A")
@@ -49,9 +49,9 @@ class StructureRDFTest(StructureFeaturesTest):
         self.assertAlmostEqual(max(rdf2.bin_distances), 9.9)
         self.assertEqual(len(nacl_rdf), 100)
         self.assertEqual(np.count_nonzero(nacl_rdf), 11)
-        self.assertAlmostEqual(nacl_rdf[int(round(2.8 / 0.1))], 27.09214168)
-        self.assertAlmostEqual(nacl_rdf[int(round(4.0 / 0.1))], 26.83338723)
-        self.assertAlmostEqual(nacl_rdf[int(round(9.8 / 0.1))], 3.024406467)
+        self.assertAlmostEqual(nacl_rdf[int(round(2.8 / 0.1))], 13.546070841)
+        self.assertAlmostEqual(nacl_rdf[int(round(4.0 / 0.1))], 13.416693615)
+        self.assertAlmostEqual(nacl_rdf[int(round(9.8 / 0.1))], 1.512203234)
 
         # Repeat test with CsCl. Altering cutoff distance and bin_size
         rdf3 = RadialDistributionFunction(cutoff=8, bin_size=0.5)
@@ -59,9 +59,18 @@ class StructureRDFTest(StructureFeaturesTest):
         self.assertAlmostEqual(max(rdf3.bin_distances), 7.5)
         self.assertEqual(len(cscl_rdf), 16)
         self.assertEqual(np.count_nonzero(cscl_rdf), 5)
-        self.assertAlmostEqual(cscl_rdf[int(round(3.5 / 0.5))], 6.741265585)
-        self.assertAlmostEqual(cscl_rdf[int(round(4.0 / 0.5))], 3.937582548)
-        self.assertAlmostEqual(cscl_rdf[int(round(7.0 / 0.5))], 1.805505363)
+        self.assertAlmostEqual(cscl_rdf[int(round(3.5 / 0.5))], 3.370632792)
+        self.assertAlmostEqual(cscl_rdf[int(round(4.0 / 0.5))], 1.968791274)
+        self.assertAlmostEqual(cscl_rdf[int(round(7.0 / 0.5))], 0.902752681)
+
+    def test_rdf_does_not_depend_on_cell_size(self):
+        rdf = RadialDistributionFunction(cutoff=16)
+        values = rdf.featurize(self.diamond)
+        supercell = self.diamond * (2, 1, 1)
+
+        np.testing.assert_allclose(rdf.featurize(supercell), values)
+        # g(r) tends to 1 at large r
+        self.assertAlmostEqual(np.mean(values[rdf.bin_distances >= 10]), 1, delta=0.01)
 
     def test_rdf_dataframe_bin_count(self):
         cases = [
