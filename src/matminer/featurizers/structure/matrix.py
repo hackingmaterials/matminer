@@ -3,6 +3,7 @@ Structure featurizers generating a matrix for each structure.
 
 Most matrix structure featurizers contain the ability to flatten matrices to be dataframe-friendly.
 """
+
 import numpy as np
 import pymatgen.analysis.local_env as pmg_le
 import scipy.constants as const
@@ -34,8 +35,9 @@ class CoulombMatrix(BaseFeaturizer):
             the original definition of the diagonal elements; if set to False,
             the diagonal elements are set to 0
         flatten (bool): If True, returns a flattened vector based on eigenvalues
-            of the matrix form. Otherwise, returns a matrix object (single
-            feature), which will likely need to be processed further.
+            of the matrix form, in order of decreasing absolute value and padded
+            with zeros. Otherwise, returns a matrix object (single feature),
+            which will likely need to be processed further.
     """
 
     def __init__(self, diag_elems=True, flatten=True):
@@ -95,7 +97,8 @@ class CoulombMatrix(BaseFeaturizer):
         cm = np.array(m)
 
         if self.flatten:
-            eigs, _ = np.linalg.eig(cm)
+            eigs = np.linalg.eigvalsh(cm)
+            eigs = eigs[np.argsort(-np.abs(eigs))]
             zeros = np.zeros((self._max_eigs,))
             zeros[: len(eigs)] = eigs
             return zeros
@@ -144,8 +147,9 @@ class SineCoulombMatrix(BaseFeaturizer):
             the original definition of the diagonal elements; if set to False,
             the diagonal elements are set to 0
         flatten (bool): If True, returns a flattened vector based on eigenvalues
-            of the matrix form. Otherwise, returns a matrix object (single
-            feature), which will likely need to be processed further.
+            of the matrix form, in order of decreasing absolute value and padded
+            with zeros. Otherwise, returns a matrix object (single feature),
+            which will likely need to be processed further.
     """
 
     def __init__(self, diag_elems=True, flatten=True):
@@ -201,7 +205,8 @@ class SineCoulombMatrix(BaseFeaturizer):
                 else:
                     sin_mat[i][j] = sin_mat[j][i]
         if self.flatten:
-            eigs, _ = np.linalg.eig(sin_mat)
+            eigs = np.linalg.eigvalsh(sin_mat)
+            eigs = eigs[np.argsort(-np.abs(eigs))]
             zeros = np.zeros((self._max_eigs,))
             zeros[: len(eigs)] = eigs
             return zeros
