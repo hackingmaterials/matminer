@@ -20,7 +20,7 @@ ase==3.30.0
     #   dscribe
     #   matminer
     #   matminer (pyproject.toml)
-astroid==4.4.1
+astroid==4.4.2
     # via pylint
 attrs==26.1.0
     # via
@@ -131,7 +131,7 @@ llvmlite==0.50.0
     # via numba
 lxml==6.2.1
     # via pymatgen-core
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via rich
 markupsafe==3.0.4
     # via jinja2
@@ -210,7 +210,7 @@ pathspec==1.1.1
     # via black
 pillow==13.0.0
     # via matplotlib
-platformdirs==4.15.1
+platformdirs==4.16.0
     # via
     #   black
     #   pylint
@@ -240,7 +240,7 @@ pyjwt[crypto]==2.15.1
     # via globus-sdk
 pylatexenc==2.11
     # via bibtexparser
-pylint==4.2.0
+pylint==4.2.1
     # via
     #   matminer
     #   matminer (pyproject.toml)
@@ -248,13 +248,13 @@ pymatgen==2026.10.24
     # via
     #   matminer
     #   matminer (pyproject.toml)
-pymatgen-core==2026.12.3
+pymatgen-core==2026.12.15
     # via pymatgen
 pymongo==4.20.3
     # via
     #   matminer
     #   matminer (pyproject.toml)
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via
     #   httplib2
     #   matplotlib
@@ -336,7 +336,7 @@ six==1.17.0
     #   pypif
 snowballstemmer==3.2.1
     # via sphinx
-soupsieve==4.1.5
+soupsieve==4.1.6
     # via beautifulsoup4
 sparse==0.19.3
     # via dscribe
@@ -371,13 +371,13 @@ threadpoolctl==3.8.0
     # via scikit-learn
 tomlkit==0.15.3
     # via pylint
-tqdm==4.70.1
+tqdm==4.70.2
     # via
     #   matminer
     #   matminer (pyproject.toml)
     #   mdf-forge
     #   pymatgen-core
-typer==0.29.3
+typer==0.29.5
     # via coveralls
 typing-extensions==4.16.0
     # via
@@ -399,5 +399,5 @@ ujson==6.1.0
     #   matminer (pyproject.toml)
 uncertainties==3.2.3
     # via pymatgen-core
-urllib3==2.8.0
+urllib3==2.8.1
     # via requests
