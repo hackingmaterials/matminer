@@ -54,6 +54,18 @@ class TestPropertyStats(TestCase):
     def test_std_dev(self):
         self._run_test("std_dev", 0, 0, 0.623609564, 0.694365075)
 
+    def test_std_dev_unequal_weights(self):
+        # With two positive weights the corrected variance is (x - y)^2 / 2.
+        for weights in ([1, 1e-18], [1e-18, 1], [1e200, 2e200], [1e-200, 2e-200]):
+            with self.subTest(weights=weights):
+                self.assertAlmostEqual(PropertyStats.std_dev([1, 3], weights), sqrt(2))
+
+    def test_std_dev_large_integer_weights(self):
+        weights = [1, 2, 3]
+        expected = PropertyStats.std_dev([1, 4, 8], weights)
+        scaled = np.array(weights, dtype=np.int64) * 10**10
+        self.assertAlmostEqual(PropertyStats.std_dev([1, 4, 8], scaled), expected)
+
     def test_skewness(self):
         self._run_test("skewness", np.nan, 0, 0.38180177, 0.559451361)
 
