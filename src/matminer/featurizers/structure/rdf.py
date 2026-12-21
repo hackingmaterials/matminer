@@ -4,7 +4,6 @@ Structure featurizers implementing radial distribution functions.
 import itertools
 import math
 from copy import copy
-from operator import itemgetter
 
 import numpy as np
 from pymatgen.analysis.local_env import ValenceIonicRadiusEvaluator
@@ -68,8 +67,7 @@ class RadialDistributionFunction(BaseFeaturizer):
             raise ValueError("Disordered structure support not built yet")
 
         # Get the distances between all atoms
-        neighbors_lst = s.get_all_neighbors(self.cutoff)
-        all_distances = np.concatenate(tuple(map(lambda x: [itemgetter(1)(e) for e in x], neighbors_lst)))
+        *_, all_distances = _get_neighbor_arrays(s, self.cutoff)
 
         # Compute a histogram
         dist_hist, dist_bins = np.histogram(
@@ -211,32 +209,20 @@ class PartialRadialDistributionFunction(BaseFeaturizer):
         composition = s.composition.fractional_composition.to_reduced_dict
 
         # Get the distances between all atoms
-        neighbors_lst = s.get_all_neighbors(self.cutoff)
+        centers, neighbors, distances = _get_neighbor_arrays(s, self.cutoff)
 
-        # Sort neighbors by type
-        distances_by_type = {}
-        for p in itertools.product(composition.keys(), composition.keys()):
-            distances_by_type[p] = []
-
-        def get_symbol(site):
-            return site.specie.symbol if isinstance(site.specie, Element) else site.specie.element.symbol
-
-        for site, nlst in zip(s.sites, neighbors_lst):  # Each list is a list for each site
-            my_elem = get_symbol(site)
-
-            for neighbor in nlst:
-                rij = neighbor[1]
-                n_elem = get_symbol(neighbor[0])
-                # LW 3May17: Any better ideas than appending each element at a time?
-                distances_by_type[(my_elem, n_elem)].append(rij)
+        # Number each pair by the elements of its two sites, in the order of the keys below
+        elements = list(composition)
+        site_types = np.array([elements.index(site.specie.symbol) for site in s])
+        pair_types = site_types[centers] * len(elements) + site_types[neighbors]
 
         # Compute and normalize the prdfs
         prdf = {}
         dist_bins = self._make_bins()
         shell_volume = 4.0 / 3.0 * math.pi * (np.power(dist_bins[1:], 3) - np.power(dist_bins[:-1], 3))
-        for key, distances in distances_by_type.items():
+        for pair_type, key in enumerate(itertools.product(elements, repeat=2)):
             # Compute histogram of distances
-            dist_hist, dist_bins = np.histogram(distances, bins=dist_bins, density=False)
+            dist_hist, dist_bins = np.histogram(distances[pair_types == pair_type], bins=dist_bins, density=False)
             # Normalize
             n_alpha = composition[key[0]] * s.num_sites
             rdf = dist_hist / shell_volume / n_alpha
@@ -375,6 +361,29 @@ class ElectronicRadialDistributionFunction(BaseFeaturizer):
 
     def implementors(self):
         return ["Nils E. R. Zimmermann", "Alex Dunn"]
+
+
+def _get_neighbor_arrays(s, cutoff):
+    """
+    Get all pairs of neighbors in a structure as arrays.
+
+    Gives the same pairs and distances as `Structure.get_all_neighbors`, without
+    the cost of building a PeriodicNeighbor object for each one.
+
+    Args:
+        s (Structure): Pymatgen Structure object.
+        cutoff (float): distance up to which to look for neighbors.
+    Returns:
+        centers, neighbors, distances (np.ndarray): for each pair, the indices of
+            the central and neighboring sites, and the distance between them.
+    """
+    centers, neighbors, _, distances = s.get_neighbor_list(cutoff)
+
+    # As in get_all_neighbors, a duplicate of a site is not its neighbor
+    is_duplicate = np.zeros(len(distances), dtype=bool)
+    for i in np.flatnonzero(distances <= 1e-8):
+        is_duplicate[i] = s[centers[i]] == s[neighbors[i]]
+    return centers[~is_duplicate], neighbors[~is_duplicate], distances[~is_duplicate]
 
 
 def get_rdf_bin_labels(bin_distances, cutoff):
