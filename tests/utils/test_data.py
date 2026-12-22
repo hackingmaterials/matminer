@@ -1,5 +1,7 @@
+import io
 import os
 import shutil
+import tarfile
 import unittest
 from math import isnan
 from unittest import TestCase
@@ -335,6 +337,23 @@ def test_transport_data_unpacks_into_saving_dir(tmp_path, monkeypatch):
         TransportData(saving_dir=str(saving_dir), method="exact")
     finally:
         pkg_data.chmod(0o755)
+
+
+def test_optical_data_tar_extraction_rejects_traversal(tmp_path, monkeypatch):
+    pkg_optical = tmp_path / "pkg" / "data_files" / "optical_polyanskiy"
+    pkg_optical.mkdir(parents=True)
+    malicious_tar = pkg_optical / "database.tar.xz"
+    with tarfile.open(malicious_tar, "w:xz") as tf:
+        info = tarfile.TarInfo("../escaped.txt")
+        payload = b"escaped"
+        info.size = len(payload)
+        tf.addfile(info, io.BytesIO(payload))
+
+    monkeypatch.setattr(data_module, "module_dir", str(tmp_path / "pkg"))
+    saving_dir = tmp_path / "save"
+    with pytest.raises(tarfile.FilterError):
+        OpticalData(saving_dir=str(saving_dir), method="exact")
+    assert not (tmp_path / "escaped.txt").exists()
 
 
 if __name__ == "__main__":

@@ -941,7 +941,7 @@ class OpticalData(AbstractData):
         if not os.listdir(db_dir):
             db_file = os.path.join(module_dir, "data_files/optical_polyanskiy/database.tar.xz")
             with tarfile.open(db_file, mode="r:xz") as tar:
-                tar.extractall(self.saving_dir)
+                tar.extractall(self.saving_dir, filter="data")
 
         names = []
         compos = []
