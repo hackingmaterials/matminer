@@ -624,7 +624,7 @@ class MultipleFeaturizer(BaseFeaturizer):
                 )
                 for f in self.featurizers
             ]
-            return [sum(x, []) for x in zip(*features)]
+            return [[feature for result in x for feature in result] for x in zip(*features)]
 
     def featurize_wrapper(self, x, return_errors=False, ignore_errors=False):
         if self.iterate_over_entries:
