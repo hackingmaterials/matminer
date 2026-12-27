@@ -144,6 +144,23 @@ class TestBaseClass(PymatgenTest):
     def make_test_data():
         return pd.DataFrame({"x": [1, 2, 3]})
 
+    def test_repeated_feature_labels(self):
+        mf = MultipleFeaturizer([SingleFeaturizer(), SingleFeaturizer()])
+        mf.set_n_jobs(1)
+        for inplace in (False, True):
+            with self.subTest(inplace=inplace):
+                df = pd.DataFrame({"x": [1, 2]}, index=[8, 8])
+                result = mf.featurize_dataframe(df, "x", inplace=inplace, pbar=False)
+                expected = pd.DataFrame([[1, 2, 2], [2, 3, 3]], index=df.index, columns=["x", "y", "y"])
+                pd.testing.assert_frame_equal(df if inplace else result, expected)
+
+    def test_repeated_input_labels(self):
+        df = pd.DataFrame([[1, 2, 3]], columns=["x", "tag", "tag"])
+        self.single.set_n_jobs(1)
+        result = self.single.featurize_dataframe(df, "x", pbar=False)
+        expected = pd.DataFrame([[1, 2, 3, 2]], columns=["x", "tag", "tag", "y"])
+        pd.testing.assert_frame_equal(result, expected)
+
     def test_dataframe(self):
         data = self.make_test_data()
         data = self.single.featurize_dataframe(data, "x")

@@ -358,8 +358,12 @@ class BaseFeaturizer(BaseEstimator, TransformerMixin, ABC):
         res = pd.DataFrame(features, index=df.index, columns=labels)
 
         if inplace:
-            # Update the existing dataframe
-            df[labels] = res[labels]
+            if res.columns.is_unique:
+                df[labels] = res
+            else:
+                # Selecting by a repeated label would select every matching column.
+                for label, values in res.items():
+                    df.insert(len(df.columns), label, values, allow_duplicates=True)
             return None
         else:
             # Create new dataframe and ensure columns are ordered properly
@@ -367,8 +371,7 @@ class BaseFeaturizer(BaseEstimator, TransformerMixin, ABC):
             if overwrite:
                 overlapping_labels = [c for c in res_labels if c in df.columns]
                 df = df.drop(columns=overlapping_labels)
-            new = pd.concat([df, res], axis=1)
-            return new[df.columns.tolist() + res.columns.tolist()]
+            return pd.concat([df, res], axis=1)
 
     def _generate_column_labels(self, multiindex, return_errors):
         """Create a list of column names for a dataframe
