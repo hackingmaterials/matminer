@@ -1,3 +1,4 @@
+import itertools
 import unittest
 from math import pi
 
@@ -173,6 +174,35 @@ class StructureRDFTest(StructureFeaturesTest):
             features,
             np.hstack([prdf[("Al", "Al")], prdf[("Al", "Ni")], prdf[("Ni", "Ni")]]),
         )
+
+    def test_rdfs_match_get_all_neighbors(self):
+        # The last two have coincident copies of one atom, and no neighbors at all
+        structures = {
+            "NaCl": self.nacl,
+            "Ni3Al": self.ni3al,
+            "duplicate site": Structure(Lattice.cubic(4), ["Cu", "Cu", "O"], [[0, 0, 0], [0, 0, 0], [0.5, 0.5, 0.5]]),
+            "isolated atom": Structure(Lattice.cubic(30), ["Cu"], [[0, 0, 0]]),
+        }
+        bins = np.arange(0, 6.5, 0.5)
+        shell_volumes = 4 / 3 * pi * (bins[1:] ** 3 - bins[:-1] ** 3)
+        for name, structure in structures.items():
+            with self.subTest(name):
+                # Collect the distances for each pair of elements, one neighbor at a time
+                symbols = [site.specie.symbol for site in structure]
+                distances = {pair: [] for pair in itertools.product(symbols, repeat=2)}
+                for symbol, neighbors in zip(symbols, structure.get_all_neighbors(6)):
+                    for neighbor in neighbors:
+                        distances[(symbol, neighbor.specie.symbol)].append(neighbor.nn_distance)
+
+                rdf = RadialDistributionFunction(cutoff=6, bin_size=0.5).featurize(structure)
+                counts = np.histogram(sum(distances.values(), []), bins=bins)[0]
+                np.testing.assert_allclose(rdf, counts / shell_volumes * structure.volume / len(structure))
+
+                prdf = PartialRadialDistributionFunction(cutoff=6, bin_size=0.5).compute_prdf(structure)[1]
+                self.assertEqual(set(prdf), set(distances))
+                for pair, values in distances.items():
+                    counts = np.histogram(values, bins=bins)[0]
+                    np.testing.assert_allclose(prdf[pair], counts / shell_volumes / symbols.count(pair[0]))
 
     def test_redf(self):
         # Test prechecking
