@@ -132,6 +132,22 @@ class MultiTypeFeaturizer(BaseFeaturizer):
         return []
 
 
+class ArrayFeaturizer(BaseFeaturizer):
+    """A featurizer that returns a numpy array"""
+
+    def featurize(self, x):
+        return np.array([2 * x, 3 * x])
+
+    def feature_labels(self):
+        return ["double", "triple"]
+
+    def citations(self):
+        return []
+
+    def implementors(self):
+        return []
+
+
 class TestBaseClass(PymatgenTest):
     def setUp(self):
         self.single = SingleFeaturizer()
@@ -490,6 +506,21 @@ class TestBaseClass(PymatgenTest):
             labels = f.feature_labels()
             np.testing.assert_array_equal(["int64", "object", "int64"], data[labels].dtypes.astype(str).tolist())
             np.testing.assert_array_almost_equal(data["y"], [2, 3, 4])
+
+    def test_array_multifeat(self):
+        """Test Multifeaturizer when a featurizer returns an array"""
+
+        # test both iteration over entries and featurizers
+        for iter_entries in [True, False]:
+            f = MultipleFeaturizer([self.multi, ArrayFeaturizer()], iterate_over_entries=iter_entries)
+            f.set_n_jobs(1)
+
+            features = f.featurize_many([1, 2, 3])
+            np.testing.assert_array_equal(features, [[0, 3, 2, 3], [1, 4, 4, 6], [2, 5, 6, 9]])
+
+            data = f.featurize_dataframe(self.make_test_data(), "x")
+            np.testing.assert_array_equal(data["z"], [3, 4, 5])
+            np.testing.assert_array_equal(data["triple"], [3, 6, 9])
 
     def test_multifeature_no_zero_index(self):
         """Test whether multifeaturizer can handle series that lack a entry
