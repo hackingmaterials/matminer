@@ -1,8 +1,9 @@
+import itertools
 import unittest
 
 import numpy as np
 import pandas as pd
-from pymatgen.core import Molecule
+from pymatgen.core import Lattice, Molecule, Structure
 from sklearn.exceptions import NotFittedError
 
 from matminer.featurizers.structure.matrix import (
@@ -25,7 +26,7 @@ class MatrixStructureFeaturesTest(StructureFeaturesTest):
         labels = cm.feature_labels()
         self.assertListEqual(labels, ["coulomb matrix eig 0", "coulomb matrix eig 1"])
         np.testing.assert_array_almost_equal(df[labels].iloc[0], [49.169453, 24.546758], decimal=5)
-        np.testing.assert_array_almost_equal(df[labels].iloc[1], [153.774731, 452.894322], decimal=5)
+        np.testing.assert_array_almost_equal(df[labels].iloc[1], [452.894322, 153.774731], decimal=5)
 
         # matrix
         species = ["C", "C", "H", "H"]
@@ -57,7 +58,7 @@ class MatrixStructureFeaturesTest(StructureFeaturesTest):
         np.testing.assert_array_almost_equal(df[labels].iloc[0], [235.740418, 0.0, 0.0, 0.0], decimal=5)
         np.testing.assert_array_almost_equal(
             df[labels].iloc[1],
-            [232.578562, 1656.288171, 1403.106576, 1403.106576],
+            [1656.288171, 1403.106576, 1403.106576, 232.578562],
             decimal=5,
         )
 
@@ -70,6 +71,22 @@ class MatrixStructureFeaturesTest(StructureFeaturesTest):
         sin_mat = scm.featurize(self.diamond)[0]
         self.assertEqual(sin_mat[0][0], 0)
         self.assertEqual(sin_mat[1][1], 0)
+
+    def test_eigenvalues_do_not_depend_on_site_order(self):
+        species = ["Na", "Cl", "O", "Fe"]
+        coords = [[0, 0, 0], [0.5, 0.5, 0.1], [0.2, 0.7, 0.6], [0.8, 0.3, 0.4]]
+        lattice = Lattice.from_parameters(4.0, 4.5, 5.0, 80, 95, 100)
+        structures = [
+            Structure(lattice, [species[i] for i in order], [coords[i] for i in order])
+            for order in itertools.permutations(range(4))
+        ]
+        for featurizer in (CoulombMatrix(), SineCoulombMatrix()):
+            with self.subTest(featurizer=type(featurizer).__name__):
+                featurizer.fit(structures)
+                expected = featurizer.featurize(structures[0])
+                self.assertTrue(np.all(np.diff(np.abs(expected)) <= 0))
+                for structure in structures[1:]:
+                    np.testing.assert_allclose(featurizer.featurize(structure), expected)
 
     def test_orbital_field_matrix(self):
         ofm_maker = OrbitalFieldMatrix(flatten=False)
