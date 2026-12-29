@@ -1,9 +1,11 @@
 import hashlib
 import os
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 import pandas as pd
+import requests
 
 from matminer.datasets.utils import (
     _fetch_external_dataset,
@@ -139,6 +141,62 @@ class UtilsTest(DatasetTest):
 
         with self.assertRaises(ValueError):
             _read_dataframe_from_file("nonexistent.txt")
+
+    @staticmethod
+    def _mock_stream_response(headers=None):
+        class _Resp(Mock):
+            @property
+            def content(self):
+                raise AssertionError("r.content must not be accessed when streaming")
+
+        resp = _Resp(headers=headers or {"Content-Length": "10"})
+        resp.__enter__ = Mock(return_value=resp)
+        resp.__exit__ = Mock(return_value=False)
+        return resp
+
+    def test_fetch_external_dataset_streams_with_timeout(self):
+        fake_resp = self._mock_stream_response()
+        fake_resp.iter_content.return_value = iter([b"hello", b"world"])
+        with patch("matminer.datasets.utils.requests.get", return_value=fake_resp) as mock_get:
+            _fetch_external_dataset(self._url, self._path)
+        self.assertEqual(mock_get.call_args.kwargs, {"stream": True, "timeout": (10, 60)})
+        fake_resp.raise_for_status.assert_called_once()
+        self.assertEqual(Path(self._path).read_bytes(), b"helloworld")
+        self.assertEqual(os.listdir(self._tempdir.name), [os.path.basename(self._path)])
+
+    def test_fetch_external_dataset_cleanup_on_errors(self):
+        def broken_stream(chunk_size=2048):
+            yield b"partial"
+            raise requests.exceptions.ChunkedEncodingError("dropped")
+
+        fake_resp = self._mock_stream_response()
+        fake_resp.raise_for_status.side_effect = requests.HTTPError("404")
+        with patch("matminer.datasets.utils.requests.get", return_value=fake_resp):
+            with self.assertRaises(requests.HTTPError):
+                _fetch_external_dataset(self._url, self._path)
+            fake_resp.raise_for_status.side_effect = None
+            fake_resp.iter_content.side_effect = broken_stream
+            with self.assertRaises(requests.exceptions.ChunkedEncodingError):
+                _fetch_external_dataset(self._url, self._path)
+        self.assertEqual(os.listdir(self._tempdir.name), [])
+
+    def test_validate_dataset_recovers_after_interrupted_download(self):
+        good_hash = hashlib.sha256(b"good").hexdigest()
+
+        def failing_fetch(_url, file_path):
+            Path(file_path).write_bytes(b"partial")
+            raise requests.exceptions.ReadTimeout("timed out")
+
+        with patch("matminer.datasets.utils._fetch_external_dataset", side_effect=failing_fetch):
+            with self.assertRaises(requests.exceptions.ReadTimeout):
+                _validate_dataset(self._path, self._url, file_hash=good_hash, n_retries_allowed=0)
+        self.assertEqual(os.listdir(self._tempdir.name), [])
+
+        with patch(
+            "matminer.datasets.utils._fetch_external_dataset", side_effect=lambda _u, p: Path(p).write_bytes(b"good")
+        ):
+            _validate_dataset(self._path, self._url, file_hash=good_hash, n_retries_allowed=0)
+        self.assertEqual(_get_file_sha256_hash(self._path), good_hash)
 
 
 if __name__ == "__main__":
