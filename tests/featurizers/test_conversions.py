@@ -136,6 +136,24 @@ class TestConversions(PymatgenTest):
         df = jto.featurize_dataframe(df, "structure_json")
         self.assertEqual(df["structure_json_object"].tolist()[0], struct)
 
+    def test_structure_to_oxidstructure_keeps_input(self):
+        nacl = Structure(Lattice.cubic(4.2), ["Na", "Cl"], [[0, 0, 0], [0.5, 0.5, 0.5]])
+        df = DataFrame(data={"structure": [nacl]})
+
+        # With one job the featurizer receives the objects of the DataFrame
+        sto = StructureToOxidStructure()
+        sto.set_n_jobs(1)
+        df = sto.featurize_dataframe(df, "structure")
+        self.assertEqual(df["structure_oxid"][0][0].specie.oxi_state, +1)
+        self.assertEqual(nacl[0].specie, Element("Na"))
+        self.assertEqual(df["structure"][0][0].specie, Element("Na"))
+
+        # A second conversion applies its own settings
+        sto = StructureToOxidStructure(target_col_id="structure_oxid2", oxi_states_override={"Na": [2], "Cl": [-2]})
+        sto.set_n_jobs(1)
+        df = sto.featurize_dataframe(df, "structure")
+        self.assertEqual(df["structure_oxid2"][0][0].specie.oxi_state, +2)
+
     def test_structure_to_oxidstructure(self):
         cscl = Structure(
             Lattice([[4.209, 0, 0], [0, 4.209, 0], [0, 0, 4.209]]),

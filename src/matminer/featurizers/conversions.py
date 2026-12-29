@@ -425,6 +425,7 @@ class StructureToOxidStructure(ConversionFeaturizer):
         if all(els_have_oxi_states):
             return [structure]
 
+        structure = structure.copy()
         try:
             structure.add_oxidation_state_by_guess(**self.oxi_guess_params)
         except ValueError as e:
