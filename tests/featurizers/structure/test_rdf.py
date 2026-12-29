@@ -174,6 +174,25 @@ class StructureRDFTest(StructureFeaturesTest):
             np.hstack([prdf[("Al", "Al")], prdf[("Al", "Ni")], prdf[("Ni", "Ni")]]),
         )
 
+    def test_prdf_oxidation_states(self):
+        structures = [
+            Structure(Lattice.cubic(3.9), [iron, "O2-"], [[0, 0, 0], [0.5, 0.5, 0.5]]) for iron in ("Fe2+", "Fe3+")
+        ]
+        species = structures[0].species
+        featurizer = PartialRadialDistributionFunction(cutoff=5, bin_size=1)
+
+        featurizer.fit(structures)
+        featurizer.featurize(structures[0])
+
+        # The input keeps its oxidation states
+        self.assertEqual(structures[0].species, species)
+        # One label per element pair and bin
+        self.assertEqual(featurizer.elements_, ["Fe", "O"])
+        self.assertEqual(len(set(featurizer.feature_labels())), len(featurizer.feature_labels()))
+
+        featurizer.exclude_elems = ["O"]
+        self.assertEqual(featurizer.fit(structures).elements_, ["Fe"])
+
     def test_redf(self):
         # Test prechecking
         erdf = ElectronicRadialDistributionFunction(cutoff=10, dr=0.05)
