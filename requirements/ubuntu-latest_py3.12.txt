@@ -12,7 +12,7 @@ alabaster==1.0.0
     # via sphinx
 annotated-doc==0.0.7
     # via typer
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via pydantic
 ase==3.30.0
     # via
@@ -30,7 +30,7 @@ babel==2.19.0
     # via sphinx
 beautifulsoup4==4.15.0
     # via aflow
-bibtexparser==2.1.0
+bibtexparser==2.1.1
     # via pymatgen-core
 black==26.12.0
     # via
@@ -54,7 +54,7 @@ cloudpickle==3.1.3
     # via joblib
 contourpy==1.4.0
     # via matplotlib
-coverage[toml]==7.18.0
+coverage[toml]==7.18.1
     # via
     #   coveralls
     #   matminer
@@ -99,7 +99,7 @@ httplib2==0.32.1
     #   matminer (pyproject.toml)
 idna==3.22
     # via requests
-imagesize==2.0.1
+imagesize==2.0.2
     # via sphinx
 iniconfig==2.3.1
     # via pytest
@@ -214,7 +214,7 @@ platformdirs==4.16.0
     # via
     #   black
     #   pylint
-plotly==7.2.0
+plotly==7.3.0
     # via pymatgen-core
 pluggy==1.7.0
     # via
@@ -231,14 +231,14 @@ pydantic-core==2.50.5
     # via pydantic
 pyflakes==4.1.0
     # via flake8
-pygments==2.21.0
+pygments==2.21.1
     # via
     #   pytest
     #   rich
     #   sphinx
 pyjwt[crypto]==2.15.1
     # via globus-sdk
-pylatexenc==2.11
+pylatexenc==2.12
     # via bibtexparser
 pylint==4.2.1
     # via
@@ -308,7 +308,7 @@ rich==15.0.0
     # via typer
 roman-numerals==4.1.0
     # via sphinx
-rpds-py==2026.9.1
+rpds-py==2026.12.2
     # via
     #   jsonschema
     #   referencing
@@ -377,7 +377,7 @@ tqdm==4.70.2
     #   matminer (pyproject.toml)
     #   mdf-forge
     #   pymatgen-core
-typer==0.29.5
+typer==0.30.3
     # via coveralls
 typing-extensions==4.16.0
     # via
