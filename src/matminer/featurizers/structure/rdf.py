@@ -1,6 +1,7 @@
 """
 Structure featurizers implementing radial distribution functions.
 """
+
 import itertools
 import math
 from copy import copy
@@ -18,6 +19,9 @@ from matminer.featurizers.utils.oxidation import has_oxidation_states
 class RadialDistributionFunction(BaseFeaturizer):
     """
     Calculate the radial distribution function (RDF) of a crystal structure.
+
+    The RDF g(r) is averaged over all sites of the structure and tends to 1 at
+    large r, so it does not depend on the choice of the unit cell.
 
     Features:
         - Radial distribution function. Each feature is the "density" of the
@@ -81,7 +85,7 @@ class RadialDistributionFunction(BaseFeaturizer):
         # Normalize counts
         shell_vol = 4.0 / 3.0 * math.pi * (np.power(dist_bins[1:], 3) - np.power(dist_bins[:-1], 3))
         number_density = s.num_sites / s.volume
-        rdf = dist_hist / shell_vol / number_density
+        rdf = dist_hist / shell_vol / number_density / s.num_sites
         return rdf
 
     def feature_labels(self):
