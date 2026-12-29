@@ -221,18 +221,20 @@ class BondingStructureTest(StructureFeaturesTest):
         f_cscl = mrd_flat.featurize(self.cscl)
         self.assertAlmostEqual(f_cscl[0], 0.9877540)
         self.assertEqual(f_cscl[1], "Cl-")
-        self.assertEqual(f_cscl[2][0], "Cl-")
-        self.assertEqual(len(f_cscl[2]), 4)
+        self.assertEqual(f_cscl[2], ("Cs+",) * 4)
+        self.assertEqual(f_cscl[4], "Cs+")
+        self.assertEqual(f_cscl[5], ("Cl-",) * 4)
         self.assertEqual(len(f_cscl), 6)
 
         # Ensure it truncates extra sites on structure w/ more n_sites
         f_ni3al = mrd_flat.featurize(self.ni3al)
         self.assertAlmostEqual(f_ni3al[0], 0.95731379)
         self.assertEqual(f_ni3al[1], "Al")
-        self.assertEqual(f_ni3al[2][0], "Al")
-        self.assertEqual(len(f_ni3al[2]), 12)
+        self.assertEqual(f_ni3al[2], ("Ni",) * 12)
         self.assertEqual(len(f_ni3al), 6)
         self.assertAlmostEqual(f_ni3al[3], 0.921857729)
+        self.assertEqual(f_ni3al[4], "Ni")
+        self.assertEqual(f_ni3al[5], ("Ni",) * 8)
 
         # Ensure it extends extra sites on structure with fewer n_sites
         f_sc = mrd_flat.featurize(self.sc)

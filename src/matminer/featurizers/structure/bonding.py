@@ -1182,7 +1182,7 @@ class MinimumRelativeDistances(BaseFeaturizer):
                 radii_dist = r_site + r_neigh
                 d_relative = dist / radii_dist
                 dists_relative.append(d_relative)
-                neigh_species_relative.append(site.species_string)
+                neigh_species_relative.append(nnsite.species_string)
 
             dists_relative = np.asarray(dists_relative)
             drmin = dists_relative.min()
