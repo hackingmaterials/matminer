@@ -141,9 +141,15 @@ class PropertyStats:
         if weights is None:
             return np.std(data_lst)
         else:
-            beta = np.sum(weights) / (np.sum(weights) ** 2 - np.sum(np.power(weights, 2)))
-            dev = np.power(np.subtract(data_lst, PropertyStats.mean(data_lst, weights=weights)), 2)
-            return np.sqrt(beta * np.dot(dev, weights))
+            # The variance is invariant to a common scale factor. Normalize
+            # before multiplying weights to avoid overflow or underflow.
+            weights = np.asarray(weights, dtype=float)
+            weights = weights / np.max(weights)
+            # Evaluate sum(w)**2 - sum(w**2) as twice the sum of pairwise
+            # products to avoid cancellation when one weight dominates.
+            correction = 2 * np.dot(weights[1:], np.cumsum(weights[:-1]))
+            dev = np.subtract(data_lst, PropertyStats.mean(data_lst, weights=weights))
+            return np.sqrt(np.sum(weights) * np.dot(dev**2, weights) / correction)
 
     @staticmethod
     def skewness(data_lst, weights=None):
