@@ -195,7 +195,7 @@ def load_double_perovskites_gap(return_lumo=False, data_home=None, download_if_m
 
     Returns: (pd.DataFrame, tuple)
     """
-    df = load_dataset("double_perovskites_gap")
+    df = load_dataset("double_perovskites_gap", data_home, download_if_missing)
 
     if return_lumo:
         lumo = load_dataset("double_perovskites_gap_lumo", data_home, download_if_missing)
