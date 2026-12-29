@@ -422,6 +422,12 @@ class Miedema(BaseFeaturizer):
                     deltaH_chem_amor += self.deltaH_chem(el_bin, frac_bins[sub_bin], "amor")
                 miedema.append(deltaH_chem_amor + deltaH_topo_amor)
 
+        # deltaH_chem adds the transformation enthalpies of both elements of a pair.
+        # Each element is in el_num - 1 pairs, but must be counted once.
+        if el_num > 2 and all(el in self.df_dataset.index for el in elements):
+            surplus = (el_num - 2) * np.dot(fracs, self.df_dataset.loc[elements, "H_trans"])
+            miedema = [deltaH - surplus for deltaH in miedema]
+
         # convert kJ/mol to eV/atom. The original Miedema model is in kJ/mol.
         miedema = [deltaH / 96.4853 for deltaH in miedema]
         return miedema

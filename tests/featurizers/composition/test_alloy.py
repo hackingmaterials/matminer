@@ -98,6 +98,21 @@ class AlloyFeaturizersTest(CompositionFeaturesTest):
         self.assertAlmostEqual(mfps["Miedema_deltaH_amor"][2], -0.08553195254092998)
         self.assertAlmostEqual(mfps["Miedema_deltaH_ss_min"][2], 0.19402130236056273)
 
+    def test_miedema_transformation_enthalpy_counted_once(self):
+        miedema = Miedema(struct_types="all", impute_nan=False)
+
+        # A trace of a third element does not change the result
+        binary = miedema.featurize(Composition({"Fe": 0.7, "Si": 0.3}))
+        ternary = miedema.featurize(Composition({"Fe": 0.7, "Si": 0.3, "Cu": 1e-6}))
+        np.testing.assert_allclose(ternary, binary, rtol=1e-4)
+
+        # Ternary intermetallic: sum of the binary pairs, with the Si term once
+        pairs = [["Fe", "Ni"], ["Fe", "Si"], ["Ni", "Si"]]
+        pair_sum = sum(miedema.deltaH_chem(pair, [1 / 3, 1 / 3], "inter") for pair in pairs)
+        h_trans_si = miedema.df_dataset.loc["Si", "H_trans"]
+        inter = miedema.featurize(Composition("FeNiSi"))[0]
+        self.assertAlmostEqual(inter, (pair_sum - h_trans_si / 3) / 96.4853)
+
     def test_miedema_ss(self):
         df = pd.DataFrame(
             {
